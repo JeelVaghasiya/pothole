@@ -74,10 +74,13 @@ const ACCIDENT_STATUS_BADGE = {
 export default function AdminPage() {
   // Authentication state
   const [authorized, setAuthorized] = useState(() => sessionStorage.getItem(ADMIN_SESSION_KEY) === '1');
+  const [hasSupabaseSession, setHasSupabaseSession] = useState(false);
+  const [isSignUpMode, setIsSignUpMode] = useState(false);
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [passcode, setPasscode] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authInfo, setAuthInfo] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
   // Data state
@@ -123,8 +126,18 @@ export default function AdminPage() {
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
     supabase.auth.getSession().then(({ data }) => {
-      if (data?.session) setAuthorized(true);
+      if (data?.session) {
+        setHasSupabaseSession(true);
+        setAuthorized(true);
+      }
     });
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setHasSupabaseSession(Boolean(session));
+      if (session) setAuthorized(true);
+    });
+    return () => {
+      authListener?.subscription?.unsubscribe();
+    };
   }, []);
 
   const refreshAll = useCallback(async () => {
@@ -186,17 +199,37 @@ export default function AdminPage() {
   const handleUnlock = async (e) => {
     e.preventDefault();
     setAuthError('');
+    setAuthInfo('');
     setAuthLoading(true);
 
     try {
       if (isSupabaseConfigured && supabase && authEmail.trim()) {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: authEmail.trim(),
-          password: authPassword,
-        });
-        if (error) throw error;
-        sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
-        setAuthorized(true);
+        if (isSignUpMode) {
+          const { data, error } = await supabase.auth.signUp({
+            email: authEmail.trim(),
+            password: authPassword,
+          });
+          if (error) throw error;
+          if (data?.session) {
+            sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
+            setHasSupabaseSession(true);
+            setAuthorized(true);
+          } else {
+            setAuthInfo(
+              'Account created! Check your email to confirm (or confirm the user in Supabase Dashboard → Authentication → Users) and then sign in.'
+            );
+            setIsSignUpMode(false);
+          }
+        } else {
+          const { data, error } = await supabase.auth.signInWithPassword({
+            email: authEmail.trim(),
+            password: authPassword,
+          });
+          if (error) throw error;
+          sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
+          setHasSupabaseSession(Boolean(data?.session));
+          setAuthorized(true);
+        }
       } else {
         if (passcode.trim() !== FALLBACK_PASSCODE) {
           setAuthError('Invalid admin access passcode.');
@@ -217,6 +250,7 @@ export default function AdminPage() {
     if (isSupabaseConfigured && supabase) {
       await supabase.auth.signOut().catch(() => {});
     }
+    setHasSupabaseSession(false);
     setAuthorized(false);
   };
 
@@ -553,14 +587,40 @@ export default function AdminPage() {
               </p>
             )}
 
+            {authInfo && (
+              <p role="status" className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs text-emerald-200">
+                {authInfo}
+              </p>
+            )}
+
             <button
               type="submit"
               disabled={authLoading}
               className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
             >
               <Shield className="h-4 w-4" aria-hidden="true" />
-              {authLoading ? 'Verifying...' : 'Unlock Command Center'}
+              {authLoading
+                ? 'Verifying...'
+                : isSignUpMode
+                ? 'Create Admin Account'
+                : 'Unlock Command Center'}
             </button>
+
+            {isSupabaseConfigured && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSignUpMode((v) => !v);
+                  setAuthError('');
+                  setAuthInfo('');
+                }}
+                className="w-full cursor-pointer pt-1 text-center text-xs font-medium text-sky-400 hover:underline"
+              >
+                {isSignUpMode
+                  ? 'Already have an admin account? Sign in'
+                  : 'First time? Create Supabase Admin account'}
+              </button>
+            )}
           </form>
         </div>
       </div>
@@ -629,6 +689,26 @@ export default function AdminPage() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+        {isSupabaseConfigured && !hasSupabaseSession && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/60 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+          >
+            <span>
+              <strong>Supabase Auth required for writes:</strong> You unlocked with the local passcode, so
+              Row-Level Security will block adding/editing potholes until you sign in with a Supabase Auth
+              admin account.
+            </span>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="min-h-9 shrink-0 cursor-pointer rounded-xl bg-amber-900 px-3 py-1.5 font-semibold text-white hover:bg-amber-800"
+            >
+              Sign in with Supabase
+            </button>
+          </div>
+        )}
+
         {/* Antigravity KPI Cards */}
         <section aria-label="Operational metrics" className="antigravity-perspective grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="ag-kpi antigravity-card glass-panel-strong rounded-2xl p-4 hover:-translate-y-0.5">

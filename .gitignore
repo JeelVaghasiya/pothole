@@ -12,10 +12,11 @@ dist
 dist-ssr
 *.local
 
-# Environment variables
+# Environment variables & Supabase CLI temp state
 .env
 .env.local
 .env.*.local
+supabase/.temp/
 
 # Editor directories and files
 .vscode/*

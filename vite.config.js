@@ -8,5 +8,15 @@ export default defineConfig({
     target: 'esnext',
     outDir: 'dist',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-router-dom'],
+          leaflet: ['leaflet'],
+          supabase: ['@supabase/supabase-js'],
+          gsap: ['gsap'],
+        },
+      },
+    },
   },
 });
