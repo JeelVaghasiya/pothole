@@ -715,9 +715,6 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
             </div>
             <div>
               <h1 className="text-xl font-bold text-slate-900">Driver Profile &amp; Permissions</h1>
-              <p className="text-xs text-slate-600">
-                Personal details, registered mobile number, location &amp; SMS permissions, and Emergency Contacts.
-              </p>
             </div>
           </div>
 
@@ -945,9 +942,6 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
 
           <div className="glass-panel-strong rounded-3xl p-5 lg:col-span-6">
             <h1 className="text-lg font-bold text-slate-900">Report Pothole to Government Admin</h1>
-            <p className="mt-0.5 text-xs text-slate-600">
-              Submitted issues go straight to the Government Admin Complaints &amp; Issues dashboard.
-            </p>
 
             <form onSubmit={handleSubmitComplaint} className="mt-4 space-y-3.5">
               <div>
@@ -1089,11 +1083,8 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
             </div>
             <div>
               <h1 className="text-xl font-bold text-slate-900">
-                Shield — Emergency Contact &amp; Location Verification
+                Shield Emergency Location Sharing
               </h1>
-              <p className="text-xs text-slate-600">
-                Mutually link emergency contacts, look up shared coordinates, and verify incident codes to notify Emergency Services.
-              </p>
             </div>
           </div>
 
@@ -1115,8 +1106,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
               Verify Incident Code &amp; Alert Emergency Services
             </h2>
             <p className="text-xs text-slate-600">
-              When an incident occurs, the registered emergency contact receives a unique 4-digit verification code.
-              Entering it here shares the exact incident location with nearby Emergency Services.
+              Enter the 4-digit code sent to the emergency contact to share crash coordinates with nearby responders.
             </p>
 
             {activeIncidents.length > 0 && (

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
 import {
   Ambulance,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   Siren,
 } from 'lucide-react';
 import LeafletMap from './LeafletMap';
+import TiltCard from './TiltCard';
 import {
   DEFAULT_COORDS,
   fetchAccidents,
@@ -42,6 +44,16 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
   const [flyToTarget, setFlyToTarget] = useState(null);
   const [pinInputs, setPinInputs] = useState({});
   const [loading, setLoading] = useState(true);
+  const emsRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !emsRef.current) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ctx = gsap.context(() => {
+      gsap.from('.ems-kpi', { y: 18, opacity: 0, duration: 0.45, stagger: 0.1, ease: 'power3.out' });
+    }, emsRef);
+    return () => ctx.revert();
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -110,7 +122,7 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
       );
       pushToast({
         type: 'success',
-        title: 'PIN Verified — Unit Dispatched',
+        title: 'PIN Verified, Unit Dispatched',
         message: 'Rescue team confirmed and status set to Dispatched.',
       });
       await loadData();
@@ -151,19 +163,19 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
   };
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+    <main ref={emsRef} className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
       {/* EMS Header Strip */}
       <section className="glass-panel-strong flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-600 text-white shadow-md shadow-red-600/25">
-            <Ambulance className="h-6 w-6" aria-hidden="true" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-red-600 text-white shadow-md shadow-red-600/25">
+            <Ambulance className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">
               Emergency Services Dispatch Center
             </h1>
-            <p className="text-xs text-slate-600">
-              {session?.station_name || 'EMS Rapid Unit 108'} · Unique PIN verification (Uber/Ola style) &amp; live accident alerts
+            <p className="text-xs text-slate-500">
+              {session?.station_name || 'EMS Rapid Unit 108'}
             </p>
           </div>
         </div>
@@ -172,49 +184,46 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
           <button
             type="button"
             onClick={handleSimulateIncomingSos}
-            className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3.5 text-xs font-bold text-red-700 hover:bg-red-100"
+            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100"
           >
-            <Siren className="h-4 w-4" aria-hidden="true" />
-            Simulate Incoming SOS
+            <Siren className="h-3.5 w-3.5" aria-hidden="true" />
+            Test SOS
           </button>
           <button
             type="button"
             onClick={loadData}
-            className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             Refresh
           </button>
         </div>
       </section>
 
       {/* Summary KPIs */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="glass-panel-strong rounded-2xl p-4">
+      <section className="antigravity-perspective grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <TiltCard className="ems-kpi glass-panel-strong rounded-2xl p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Requested Assistance Cases
           </p>
           <p className="font-mono mt-1.5 text-3xl font-extrabold text-red-600">{requestedCases.length}</p>
-          <p className="text-xs text-slate-600">Active SOS &amp; Shield-verified emergencies</p>
-        </div>
-        <div className="glass-panel-strong rounded-2xl p-4">
+        </TiltCard>
+        <TiltCard className="ems-kpi glass-panel-strong rounded-2xl p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Shield-Verified Incidents
           </p>
           <p className="font-mono mt-1.5 text-3xl font-extrabold text-indigo-600">
             {accidents.filter((a) => a.shield_verified).length}
           </p>
-          <p className="text-xs text-slate-600">Verified by emergency contacts in Shield</p>
-        </div>
-        <div className="glass-panel-strong rounded-2xl p-4">
+        </TiltCard>
+        <TiltCard className="ems-kpi glass-panel-strong rounded-2xl p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Dispatched / Resolved
           </p>
           <p className="font-mono mt-1.5 text-3xl font-extrabold text-emerald-600">
             {accidents.filter((a) => ['dispatched', 'on_scene', 'resolved'].includes(a.status)).length}
           </p>
-          <p className="text-xs text-slate-600">Cases with verified PIN handoff</p>
-        </div>
+        </TiltCard>
       </section>
 
       {/* Map of Nearby Accident Alerts */}
@@ -242,22 +251,17 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
       {/* Unique Code System & Requested Assistance Cases */}
       <section className="glass-panel-strong rounded-3xl p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <KeyRound className="h-5 w-5 text-blue-600" aria-hidden="true" />
-              {activeSection === 'alerts'
-                ? 'Nearby Accident Alerts'
-                : 'Requested Assistance Cases — Unique Code Verification'}
-            </h2>
-            <p className="text-xs text-slate-600">
-              Similar to Uber/Ola ride PIN verification: enter the incident&apos;s 4-digit code to verify handoff and dispatch.
-            </p>
-          </div>
+          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <KeyRound className="h-5 w-5 text-blue-600" aria-hidden="true" />
+            {activeSection === 'alerts'
+              ? 'Nearby Accident Alerts'
+              : 'Requested Assistance PIN Verification'}
+          </h2>
         </div>
 
         {nearbyAlerts.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm text-slate-600">
-            No accident alerts right now. Click <strong>Simulate Incoming SOS</strong> above or trigger an SOS from the Driver dashboard to test.
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm text-slate-500">
+            No active accident requests.
           </div>
         ) : (
           <div className="space-y-3.5">
@@ -296,8 +300,8 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
                   </p>
 
                   <p className="text-xs text-slate-600">
-                    ICE Contact: <strong>{item.emergency_contact_name}</strong> ({item.emergency_contact_phone}) ·{' '}
-                    Incident PIN (demo display):{' '}
+                    ICE: <strong>{item.emergency_contact_name}</strong> ({item.emergency_contact_phone}) ·{' '}
+                    PIN:{' '}
                     <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono font-bold text-amber-900">
                       {item.verification_code}
                     </code>

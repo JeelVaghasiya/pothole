@@ -539,7 +539,7 @@ export async function verifyShieldIncidentCode(code, customCoords = null) {
     ...(customCoords?.lat != null && customCoords?.lng != null
       ? { latitude: Number(customCoords.lat), longitude: Number(customCoords.lng) }
       : {}),
-    dispatch_notes: `${match.dispatch_notes ? `${match.dispatch_notes} | ` : ''}Shield code ${cleanCode} verified — location shared with nearby Emergency Services.`,
+    dispatch_notes: `${match.dispatch_notes ? `${match.dispatch_notes} | ` : ''}Shield code ${cleanCode} verified and shared with Emergency Services.`,
   };
 
   return updateAccidentStatus(match.id, updates);
@@ -559,7 +559,7 @@ export async function verifyEmergencyDispatchPin(accidentId, enteredPin, unitNam
     status: 'dispatched',
     assigned_unit: unitName,
     emergency_requested: true,
-    dispatch_notes: `${target.dispatch_notes ? `${target.dispatch_notes} | ` : ''}PIN verified by ${unitName} — Ambulance/Rescue en route.`,
+    dispatch_notes: `${target.dispatch_notes ? `${target.dispatch_notes} | ` : ''}PIN verified by ${unitName}. Rescue unit en route.`,
   });
 }
 

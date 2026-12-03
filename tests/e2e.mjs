@@ -57,7 +57,7 @@ async function runE2E() {
     console.log('2. Testing Role A: Driver Sign-In, Navigation, 100m Radar, SOS, Profile, Report & Shield...');
     await page.getByRole('button', { name: /A\. Sign Up as a Driver/i }).click();
     await page.waitForSelector('dialog[open]', { timeout: 5000 });
-    await page.getByRole('button', { name: /Instant Academic Demo Login/i }).click();
+    await page.getByRole('button', { name: /Quick Demo Access/i }).click();
 
     await page.waitForSelector('text=Within 100m Range', { timeout: 10000 });
     await page.waitForSelector('text=Surrounding Area', { timeout: 5000 });
@@ -119,7 +119,7 @@ async function runE2E() {
     // Hamburger Menu -> Shield -> Verify Code
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
     await page.locator('aside').getByRole('button', { name: /^Shield$/i }).click();
-    await page.waitForSelector('text=Shield — Emergency Contact & Location Verification', { timeout: 5000 });
+    await page.waitForSelector('text=Shield Emergency Location Sharing', { timeout: 5000 });
     await page.fill('#sh-code', pinCode);
     await page.getByRole('button', { name: /Verify Code & Share Location with Emergency Services/i }).click();
     await page.waitForSelector('text=Location Shared with Nearby Emergency Services!', { timeout: 8000 });
@@ -132,7 +132,7 @@ async function runE2E() {
     console.log('3. Testing Role B: Government Admin Dashboard...');
     await page.getByRole('button', { name: /B\. Sign Up as a Government Admin/i }).click();
     await page.waitForSelector('dialog[open]', { timeout: 5000 });
-    await page.getByRole('button', { name: /Instant Academic Demo Login/i }).click();
+    await page.getByRole('button', { name: /Quick Demo Access/i }).click();
     await page.waitForSelector('text=Government Road Authority Dashboard', { timeout: 8000 });
     await page.locator('text=E2E Citizen Complaint Pothole').first().waitFor({ timeout: 8000 });
     const govText = await page.locator('main').textContent();
@@ -163,14 +163,14 @@ async function runE2E() {
     console.log('4. Testing Role C: Emergency Services Unique PIN Dispatch...');
     await page.getByRole('button', { name: /C\. Sign Up Emergency Services/i }).click();
     await page.waitForSelector('dialog[open]', { timeout: 5000 });
-    await page.getByRole('button', { name: /Instant Academic Demo Login/i }).click();
+    await page.getByRole('button', { name: /Quick Demo Access/i }).click();
     await page.waitForSelector('text=Emergency Services Dispatch Center', { timeout: 8000 });
     await page.waitForSelector('text=SHIELD VERIFIED', { timeout: 8000 });
 
     const pinInput = page.locator('input[placeholder="4-digit PIN"]').first();
     await pinInput.fill(pinCode);
     await page.getByRole('button', { name: /Verify & Dispatch/i }).first().click();
-    await page.waitForSelector('text=PIN Verified — Unit Dispatched', { timeout: 8000 });
+    await page.waitForSelector('text=PIN Verified, Unit Dispatched', { timeout: 8000 });
     console.log('   ✓ Emergency Services Uber/Ola-style PIN verification & dispatch verified');
 
     // Mobile portrait overflow check on Emergency Services & Gov Admin

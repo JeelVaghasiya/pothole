@@ -8,25 +8,15 @@
   --bg-canvas: #f8fafc;
   --text-primary: #0f172a;
   --text-secondary: #475569;
-  --accent-blue: #2563eb;
-  --accent-amber: #f97316;
-  --accent-red: #dc2626;
-  --accent-emerald: #059669;
 
-  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-bg: rgba(255, 255, 255, 0.84);
   --glass-bg-strong: rgba(255, 255, 255, 0.94);
-  --glass-border: rgba(148, 163, 184, 0.35);
-  --glass-shadow: 0 20px 45px -12px rgba(15, 23, 42, 0.14), 0 4px 14px -4px rgba(15, 23, 42, 0.08);
-}
+  --glass-border: rgba(148, 163, 184, 0.3);
+  --glass-shadow: 0 20px 40px rgba(15, 23, 42, 0.08), 0 4px 12px rgba(15, 23, 42, 0.04);
 
-.dark-surface {
-  --bg-canvas: #090e1a;
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --glass-bg: rgba(15, 23, 42, 0.84);
-  --glass-bg-strong: rgba(15, 23, 42, 0.94);
-  --glass-border: rgba(148, 163, 184, 0.22);
-  --glass-shadow: 0 24px 50px -12px rgba(0, 0, 0, 0.55), 0 4px 16px -4px rgba(0, 0, 0, 0.4);
+  --dark-glass-bg: rgba(15, 23, 42, 0.52);
+  --dark-glass-border: rgba(255, 255, 255, 0.14);
+  --dark-glass-shadow: 0 24px 48px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 *,
@@ -52,29 +42,37 @@ pre,
   font-family: var(--font-mono);
 }
 
-/* Focus indicators (WCAG 2.4.7 / UI/UX Pro Max) */
 :focus-visible {
   outline: 3px solid #2563eb;
   outline-offset: 2px;
 }
 
-/* Antigravity spatial glass panels */
+/* Antigravity Glassmorphism Surfaces */
 .glass-panel {
   background: var(--glass-bg);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
 }
 
 .glass-panel-strong {
   background: var(--glass-bg-strong);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
 }
 
+.spatial-glass {
+  background: var(--dark-glass-bg);
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  border: 1px solid var(--dark-glass-border);
+  box-shadow: var(--dark-glass-shadow);
+}
+
+/* 3D Spatial Perspective & Isometric Stage */
 .antigravity-perspective {
   perspective: 1200px;
 }
@@ -84,14 +82,27 @@ pre,
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease;
 }
 
-/* Native <dialog> modal scroll containment (Modern Web Guidance) */
+.iso-stage {
+  perspective: 1100px;
+}
+
+.iso-grid-plane {
+  transform-style: preserve-3d;
+  transform: rotateX(56deg) rotateZ(-36deg);
+}
+
+.iso-floating-layer {
+  transform: translateZ(26px);
+}
+
+/* Native <dialog> modal scroll containment */
 dialog {
   margin: auto;
   padding: 0;
   border: 0;
   background: transparent;
-  width: min(calc(100vw - 1.5rem), 38rem);
-  max-width: min(calc(100vw - 1.5rem), 38rem);
+  width: min(calc(100vw - 1.5rem), 36rem);
+  max-width: min(calc(100vw - 1.5rem), 36rem);
   max-height: 88dvh;
   overflow-y: auto;
   color: inherit;
@@ -104,7 +115,7 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgba(15, 23, 42, 0.58);
+  background: rgba(2, 6, 23, 0.62);
   backdrop-filter: blur(8px);
 }
 
@@ -133,7 +144,7 @@ dialog[open] {
   transition-behavior: allow-discrete;
 }
 
-/* Responsive accessible data table (Modern Web Guidance) */
+/* Responsive accessible data table */
 .table-wrapper {
   overflow: auto;
   max-inline-size: 100%;
@@ -168,7 +179,7 @@ dialog[open] {
   }
 
   .rp-table tr {
-    margin-block-end: 0.875rem;
+    margin-block-end: 0.75rem;
     border: 1px solid var(--glass-border);
     border-radius: 0.875rem;
     padding: 0.75rem;
@@ -183,7 +194,7 @@ dialog[open] {
   }
 }
 
-/* Leaflet map customizations */
+/* Leaflet map overrides */
 .leaflet-container {
   font-family: var(--font-sans);
   z-index: 1;
@@ -195,18 +206,17 @@ dialog[open] {
   backdrop-filter: blur(4px);
 }
 
-/* Pulsing radar rings for live user GPS and critical hazards */
 @keyframes gpsPulse {
   0% {
     transform: scale(0.9);
     opacity: 0.75;
   }
   70% {
-    transform: scale(2.35);
+    transform: scale(2.3);
     opacity: 0;
   }
   100% {
-    transform: scale(2.35);
+    transform: scale(2.3);
     opacity: 0;
   }
 }
@@ -227,6 +237,10 @@ dialog[open] {
 
   .gps-pulse-ring {
     animation: none;
+  }
+
+  .iso-grid-plane {
+    transform: none;
   }
 }
 

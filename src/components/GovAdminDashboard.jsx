@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -9,9 +10,7 @@ import {
   Download,
   Edit3,
   FileWarning,
-  LocateFixed,
   MapPin,
-  PhoneCall,
   Plus,
   RefreshCw,
   Search,
@@ -20,6 +19,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import LeafletMap from './LeafletMap';
+import TiltCard from './TiltCard';
 import AdminDeleteDialog from './AdminDeleteDialog';
 import { SEVERITY_META, STATUS_META } from '../lib/geo';
 import {
@@ -75,6 +75,22 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
   const [filterSeverity, setFilterSeverity] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterSource, setFilterSource] = useState('all');
+  const dashRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !dashRef.current) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ctx = gsap.context(() => {
+      gsap.from('.gov-kpi-card', {
+        y: 18,
+        opacity: 0,
+        duration: 0.45,
+        stagger: 0.1,
+        ease: 'power3.out',
+      });
+    }, dashRef);
+    return () => ctx.revert();
+  }, []);
 
   const refreshAll = useCallback(async () => {
     setLoading(true);
@@ -203,14 +219,13 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
   };
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+    <main ref={dashRef} className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
       {/* Top Action Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Government Road Authority Dashboard</h1>
-          <p className="text-xs text-slate-600">
-            Track citizen complaints, issues raised &amp; resolved, pending repairs, and road hazard maps.
-          </p>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">
+            Government Road Authority Dashboard
+          </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -233,8 +248,8 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
       </div>
 
       {/* Required Complaint Statistics KPIs */}
-      <section aria-label="Government complaint statistics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="glass-panel-strong rounded-2xl p-4">
+      <section aria-label="Government complaint statistics" className="antigravity-perspective grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <TiltCard className="gov-kpi-card glass-panel-strong rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Total Complaints
@@ -242,10 +257,10 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
             <FileWarning className="h-5 w-5 text-blue-600" aria-hidden="true" />
           </div>
           <p className="font-mono mt-2 text-3xl font-extrabold text-slate-900">{stats.totalComplaints}</p>
-          <p className="mt-1 text-xs text-slate-600">Submitted directly by drivers</p>
-        </div>
+          <p className="mt-1 text-xs text-slate-500">Citizen reports</p>
+        </TiltCard>
 
-        <div className="glass-panel-strong rounded-2xl p-4">
+        <TiltCard className="gov-kpi-card glass-panel-strong rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Total Issues Raised
@@ -253,10 +268,10 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
             <AlertTriangle className="h-5 w-5 text-orange-600" aria-hidden="true" />
           </div>
           <p className="font-mono mt-2 text-3xl font-extrabold text-orange-600">{stats.totalIssuesRaised}</p>
-          <p className="mt-1 text-xs text-slate-600">Complaints + municipal inspections</p>
-        </div>
+          <p className="mt-1 text-xs text-slate-500">All sources</p>
+        </TiltCard>
 
-        <div className="glass-panel-strong rounded-2xl p-4">
+        <TiltCard className="gov-kpi-card glass-panel-strong rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Issues Resolved
@@ -264,10 +279,10 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
             <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden="true" />
           </div>
           <p className="font-mono mt-2 text-3xl font-extrabold text-emerald-600">{stats.issuesResolved}</p>
-          <p className="mt-1 text-xs text-slate-600">{stats.resolutionRate}% overall resolution rate</p>
-        </div>
+          <p className="mt-1 text-xs text-slate-500">{stats.resolutionRate}% resolved</p>
+        </TiltCard>
 
-        <div className="glass-panel-strong rounded-2xl p-4">
+        <TiltCard className="gov-kpi-card glass-panel-strong rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Pending Issues
@@ -275,10 +290,10 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
             <Clock className="h-5 w-5 text-red-600" aria-hidden="true" />
           </div>
           <p className="font-mono mt-2 text-3xl font-extrabold text-red-600">{stats.pendingIssues}</p>
-          <p className="mt-1 text-xs text-slate-600">
-            {stats.criticalPending} critical/severe · {stats.repairScheduled} scheduled
+          <p className="mt-1 text-xs text-slate-500">
+            {stats.criticalPending} high severity · {stats.repairScheduled} scheduled
           </p>
-        </div>
+        </TiltCard>
       </section>
 
       {/* OVERVIEW & ANALYTICS */}

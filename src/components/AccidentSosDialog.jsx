@@ -195,7 +195,7 @@ export default function AccidentSosDialog({
                 className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 py-3.5 text-base font-bold text-slate-950 transition-colors hover:bg-emerald-400"
               >
                 <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-                I&apos;m OK — Cancel SOS Alert
+                I&apos;m OK, Cancel SOS
               </button>
 
               <button
