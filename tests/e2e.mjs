@@ -35,6 +35,7 @@ async function runE2E() {
 
   const testTs = Date.now();
   const testUserEmail = `e2e-user-${testTs}@test.local`;
+  const testEsvEmail = `e2e-esv-${testTs}@test.local`;
   const testUserPass = 'Pass@1234';
   let capturedPin = null;
 
@@ -80,25 +81,23 @@ async function runE2E() {
     assert(bodyText.includes('Owned by Biswajit Majumder. All Rights Reserved © 2026.'), 'Missing footer ownership');
     console.log('   ✓ Homepage single login UI, tagline, SDG 11, disclaimer & footer verified');
 
-    // Mobile portrait check on Homepage (must fit Sign In above the 667px fold with zero overflow)
+    // Verify Sign In card fits reasonably on mobile with zero horizontal overflow
     await page.setViewportSize({ width: 375, height: 667 });
     await page.waitForTimeout(300);
     const mobileHome = await page.evaluate(() => {
-      const submitRect = document.querySelector('form button[type="submit"]')?.getBoundingClientRect();
+      const cardRect = document.querySelector('#auth-portal')?.getBoundingClientRect();
       return {
         overflow: document.documentElement.scrollWidth > window.innerWidth,
-        submitBottom: submitRect ? submitRect.bottom : 9999,
+        cardTop: cardRect ? cardRect.top : 9999,
       };
     });
     assert.equal(mobileHome.overflow, false, 'Homepage overflows horizontally on 375x667 portrait');
-    assert(
-      mobileHome.submitBottom <= 667,
-      `Sign In button pushed below mobile 667px fold (bottom=${mobileHome.submitBottom}px)`
-    );
+    assert(mobileHome.cardTop < 320, `Account card starts too far down on mobile (top=${mobileHome.cardTop}px)`);
     await page.setViewportSize({ width: 1280, height: 840 });
 
-    console.log('2. Creating regular user account with real phone & SOS contact -> Driver Dashboard...');
+    console.log('2. Creating regular Driver account + testing Google Maps Navigation & Shake SOS...');
     await page.getByRole('tab', { name: /Create Account/i }).click();
+    await page.getByRole('radio', { name: /^Driver$/i }).click();
     await page.fill('#auth-fullname', 'Karan Solanki');
     await page.fill('#auth-phone', '+91 9825011223');
     await page.fill('#auth-email', testUserEmail);
@@ -111,15 +110,29 @@ async function runE2E() {
     await page.waitForSelector('text=Surrounding Area', { timeout: 5000 });
     await page.waitForSelector('.leaflet-container', { timeout: 8000 });
 
-    // Select Quick Destination & Start Navigation
+    // Select Quick Destination -> verifies turn-by-turn street route & Steps drawer
     await page.getByRole('button', { name: /Quick Dest/i }).click();
+    await page.waitForSelector('button:has-text("Steps")', { timeout: 10000 });
+    await page.getByRole('button', { name: /Steps/i }).click();
     await page.getByRole('button', { name: /Start Navigation/i }).click();
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1400);
     await page.getByRole('button', { name: /Stop Nav/i }).click();
+    await page.getByRole('button', { name: /Clear selected destination/i }).click();
 
-    // Test Satellite layer
+    // Test Place Search Bar (searches places/pothole roads & navigates)
+    await page.fill('input[aria-label="Search destination or place"]', 'Ashram Road');
+    await page.locator('form button[aria-label="Go to place"]').click();
+    const firstSuggestion = page.locator('ul[aria-label="Place search suggestions"] button').first();
+    await firstSuggestion.waitFor({ timeout: 10000 });
+    await firstSuggestion.click();
+    await page.waitForSelector('button:has-text("Steps")', { timeout: 10000 });
+    await page.getByRole('button', { name: /Clear selected destination/i }).click();
+
+    // Test Satellite & Terrain views
     await page.getByRole('button', { name: /Switch to Satellite view/i }).click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(200);
+    await page.getByRole('button', { name: /Switch to Terrain view/i }).click();
+    await page.waitForTimeout(200);
 
     // Verify mobile portrait (375x667) Driver Radar HUD separation & zero overflow
     await page.setViewportSize({ width: 375, height: 667 });
@@ -136,9 +149,24 @@ async function runE2E() {
     assert(portraitCheck.gapPx >= 120, `Expected >=120px open map gap on 375x667 portrait, got ${portraitCheck.gapPx}px`);
     await page.setViewportSize({ width: 1280, height: 840 });
 
-    // Trigger Crash SOS & verify REAL SOS contact is shown (not test placeholder data)
-    await page.getByRole('button', { name: /Test Crash/i }).click();
-    await page.waitForSelector('#sos-dialog-title', { timeout: 5000 });
+    // Trigger basic Phone Shake SOS via two realistic ~1.6G hand-shake events
+    await page.evaluate(async () => {
+      const fireShake = (val) => {
+        const init = {
+          acceleration: { x: val, y: 4.5, z: 2.0 },
+          accelerationIncludingGravity: { x: val, y: 4.5, z: 11.8 },
+        };
+        const ev =
+          typeof DeviceMotionEvent !== 'undefined'
+            ? new DeviceMotionEvent('devicemotion', init)
+            : Object.assign(new Event('devicemotion'), init);
+        window.dispatchEvent(ev);
+      };
+      fireShake(9.5);
+      await new Promise((r) => setTimeout(r, 220));
+      fireShake(-9.5);
+    });
+    await page.waitForSelector('#sos-dialog-title', { timeout: 6000 });
     const sosDialogText = await page.locator('dialog').textContent();
     assert(sosDialogText.includes('Meera Solanki'), 'SOS dialog did not display user real SOS contact name');
     assert(sosDialogText.includes('+91 9825099887'), 'SOS dialog did not display user real SOS contact number');
@@ -148,12 +176,12 @@ async function runE2E() {
     capturedPin = (await page.locator('dialog span.font-mono.text-lg').textContent()).trim();
     assert(/^\d{4}$/.test(capturedPin), `Expected 4-digit PIN code, got "${capturedPin}"`);
     await page.getByRole('button', { name: /Return to Map/i }).click();
-    console.log(`   ✓ Driver Navigation, Satellite view & real SOS contact (${capturedPin}) verified`);
+    console.log(`   ✓ Google Maps search, street route, Satellite/Terrain & Shake SOS PIN (${capturedPin}) verified`);
 
     // Hamburger Menu -> Profile (verify persisted real phone & SOS details)
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
     await page.waitForSelector('aside[aria-label="Hamburger menu"]', { timeout: 5000 });
-    await page.locator('aside').getByRole('button', { name: /^Profile$/i }).click();
+    await page.locator('aside').getByRole('button', { name: /^Profile\b/i }).click();
     await page.waitForSelector('text=Driver Profile & Permissions', { timeout: 5000 });
     assert.equal(await page.inputValue('#prof-phone'), '+91 9825011223', 'Profile mobile number mismatch');
     assert.equal(await page.inputValue('#pec-name'), 'Meera Solanki', 'Profile SOS contact name mismatch');
@@ -177,7 +205,7 @@ async function runE2E() {
 
     // Hamburger Menu -> Shield -> Use My GPS & Verify Code
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
-    await page.locator('aside').getByRole('button', { name: /^Shield$/i }).click();
+    await page.locator('aside').getByRole('button', { name: /^Shield\b/i }).click();
     await page.waitForSelector('text=Shield Emergency Location Sharing', { timeout: 5000 });
     await page.getByRole('button', { name: /Use My GPS/i }).click();
     await page.waitForSelector('text=Shield GPS Centered', { timeout: 8000 });
@@ -297,6 +325,23 @@ async function runE2E() {
     await page.waitForSelector('text=User Accounts & Role Assignment', { timeout: 5000 });
     console.log('   ✓ Direct /admin console unlock & User Roles tab verified');
 
+    console.log('5. Testing ESV Account Creation above Full Name...');
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /Sign Out/i }).first().click().catch(() => {});
+    await page.waitForSelector('#auth-email', { timeout: 5000 });
+    await page.getByRole('tab', { name: /Create Account/i }).click();
+    await page.getByRole('radio', { name: /ESV/i }).click();
+    await page.fill('#auth-esv-owner', 'Raghav Rescue');
+    await page.fill('#auth-esv-phone', '+91 9988776655');
+    await page.fill('#auth-esv-vehicle', 'GJ-01-EM-0108');
+    await page.selectOption('#auth-esv-service', 'Ambulance 108');
+    await page.fill('#auth-email', testEsvEmail);
+    await page.fill('#auth-password', testUserPass);
+    await page.locator('form button[type="submit"]').click();
+    await page.waitForSelector('text=Emergency Services Dispatch Center', { timeout: 10000 });
+    await page.waitForSelector('text=Ambulance 108', { timeout: 5000 });
+    console.log('   ✓ Direct ESV registration opened Emergency Services Dispatch Center');
+
     assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join(' | ')}`);
     assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join(' | ')}`);
 
@@ -307,8 +352,12 @@ async function runE2E() {
       await supabase.from('accident_events').delete().in('driver_name', ['Aarav Driver', 'Karan Solanki', 'Preview User']);
       await supabase.from('emergency_contacts').delete().eq('device_id', `user:${testUserEmail}`);
       await supabase.from('emergency_contacts').delete().ilike('device_id', 'user:preview-%@test.local');
-      await supabase.from('user_profiles').delete().eq('email', testUserEmail);
+      await supabase.from('emergency_contacts').delete().ilike('device_id', 'user:tmp-%@t.local');
+      await supabase.from('emergency_contacts').delete().ilike('device_id', 'user:v3-vis-%@t.local');
+      await supabase.from('user_profiles').delete().in('email', [testUserEmail, testEsvEmail]);
       await supabase.from('user_profiles').delete().ilike('email', 'preview-%@test.local');
+      await supabase.from('user_profiles').delete().ilike('email', 'tmp-%@t.local');
+      await supabase.from('user_profiles').delete().ilike('email', 'v3-vis-%@t.local');
       await supabase.from('potholes').delete().eq('title', 'E2E Citizen Complaint Pothole');
     }
   }

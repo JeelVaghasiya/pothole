@@ -10,13 +10,19 @@ const TILE_LAYERS = {
   },
   satellite: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+    overlayUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri &mdash; Imagery &amp; Places',
     maxNativeZoom: 18,
   },
+  terrain: {
+    url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+    attribution: 'Map data: &copy; OpenStreetMap, SRTM | Style: &copy; OpenTopoMap',
+    maxNativeZoom: 17,
+  },
   dark: {
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-    maxNativeZoom: 16,
+    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    maxNativeZoom: 19,
   },
 };
 
@@ -139,6 +145,8 @@ export default function LeafletMap({
   onMapClick = null,
   onDraftDragEnd = null,
   destination = null,
+  routeCoords = null,
+  fitRouteKey = null,
   show100mRing = false,
   flyToTarget = null,
   accidentMarkers = [],
@@ -147,12 +155,14 @@ export default function LeafletMap({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const tileLayerRef = useRef(null);
+  const overlayLayerRef = useRef(null);
   const potholeLayerRef = useRef(null);
   const userLayerRef = useRef(null);
   const draftLayerRef = useRef(null);
   const destLayerRef = useRef(null);
   const accidentLayerRef = useRef(null);
   const routeLineRef = useRef(null);
+  const navLineOuterRef = useRef(null);
   const navLineRef = useRef(null);
   const interactiveClickRef = useRef(onMapClick);
   const interactiveModeRef = useRef(interactiveAddMode);
@@ -183,6 +193,9 @@ export default function LeafletMap({
       maxZoom: 19,
       maxNativeZoom: tileCfg.maxNativeZoom || 19,
     }).addTo(map);
+    const overlayLayer = tileCfg.overlayUrl
+      ? L.tileLayer(tileCfg.overlayUrl, { maxZoom: 19, maxNativeZoom: 18 }).addTo(map)
+      : null;
 
     const potholeLayer = L.layerGroup().addTo(map);
     const userLayer = L.layerGroup().addTo(map);
@@ -201,6 +214,7 @@ export default function LeafletMap({
 
     mapRef.current = map;
     tileLayerRef.current = tileLayer;
+    overlayLayerRef.current = overlayLayer;
     potholeLayerRef.current = potholeLayer;
     userLayerRef.current = userLayer;
     draftLayerRef.current = draftLayer;
@@ -226,12 +240,17 @@ export default function LeafletMap({
     };
   }, []);
 
-  // Update tile theme dynamically
+  // Update tile theme & optional label overlay dynamically
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
+    }
+    if (overlayLayerRef.current) {
+      map.removeLayer(overlayLayerRef.current);
+      overlayLayerRef.current = null;
     }
     const tileCfg = TILE_LAYERS[mapTheme] || TILE_LAYERS.light;
     tileLayerRef.current = L.tileLayer(tileCfg.url, {
@@ -239,6 +258,12 @@ export default function LeafletMap({
       maxZoom: 19,
       maxNativeZoom: tileCfg.maxNativeZoom || 19,
     }).addTo(map);
+    if (tileCfg.overlayUrl) {
+      overlayLayerRef.current = L.tileLayer(tileCfg.overlayUrl, {
+        maxZoom: 19,
+        maxNativeZoom: 18,
+      }).addTo(map);
+    }
   }, [mapTheme]);
 
   // Update cursor style in admin add mode
@@ -409,12 +434,16 @@ export default function LeafletMap({
     marker.addTo(layer);
   }, [draftPin]);
 
-  // Render destination marker & active navigation path
+  // Render destination marker & active Google Maps-style street route polyline
   useEffect(() => {
     const layer = destLayerRef.current;
     const map = mapRef.current;
     if (!layer || !map) return;
     layer.clearLayers();
+    if (navLineOuterRef.current) {
+      map.removeLayer(navLineOuterRef.current);
+      navLineOuterRef.current = null;
+    }
     if (navLineRef.current) {
       map.removeLayer(navLineRef.current);
       navLineRef.current = null;
@@ -429,20 +458,46 @@ export default function LeafletMap({
       .bindTooltip(destination.label || 'Selected Destination', { direction: 'top', offset: [0, -32] })
       .addTo(layer);
 
-    if (userLocation && userLocation.lat != null && userLocation.lng != null) {
-      navLineRef.current = L.polyline(
-        [
-          [userLocation.lat, userLocation.lng],
-          [destination.lat, destination.lng],
-        ],
-        {
-          color: '#005fa0',
-          weight: 5,
-          opacity: 0.85,
-        }
-      ).addTo(map);
+    const pathPts =
+      Array.isArray(routeCoords) && routeCoords.length >= 2
+        ? routeCoords
+        : userLocation && userLocation.lat != null && userLocation.lng != null
+        ? [
+            [userLocation.lat, userLocation.lng],
+            [destination.lat, destination.lng],
+          ]
+        : null;
+
+    if (pathPts) {
+      navLineOuterRef.current = L.polyline(pathPts, {
+        color: '#0b3c5d',
+        weight: 8,
+        opacity: 0.78,
+        lineJoin: 'round',
+        lineCap: 'round',
+      }).addTo(map);
+
+      navLineRef.current = L.polyline(pathPts, {
+        color: '#328cc1',
+        weight: 5,
+        opacity: 0.95,
+        lineJoin: 'round',
+        lineCap: 'round',
+      }).addTo(map);
     }
-  }, [destination, userLocation]);
+  }, [destination, routeCoords, userLocation]);
+
+  // Fit bounds smoothly when a new route is loaded
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !fitRouteKey || !Array.isArray(routeCoords) || routeCoords.length < 2) return;
+    try {
+      const bounds = L.latLngBounds(routeCoords);
+      map.fitBounds(bounds, { padding: [70, 95], maxZoom: 16 });
+    } catch {
+      // Ignore invalid bounds
+    }
+  }, [fitRouteKey]);
 
   // Render accident markers (Admin / Emergency monitor)
   useEffect(() => {

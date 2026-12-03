@@ -44,11 +44,11 @@ export function BrandWordmark({ compact = false, onDark = false, heroResponsive 
     ? 'text-text-inverse'
     : 'text-text-primary';
 
-  const accentText = heroResponsive
-    ? 'text-accent-on-dark lg:text-accent-text'
+  const kavachColor = heroResponsive
+    ? 'text-accent-on-dark lg:text-accent-aqua'
     : onDark
     ? 'text-accent-on-dark'
-    : 'text-accent-text';
+    : 'text-accent-aqua';
 
   return (
     <span
@@ -56,8 +56,9 @@ export function BrandWordmark({ compact = false, onDark = false, heroResponsive 
         compact ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'
       }`}
     >
-      <span>RoadKavach</span>
-      <span className={accentText}>India</span>
+      <span>Road</span>
+      <span className={kavachColor}>Kavach</span>
+      <span>India</span>
     </span>
   );
 }

@@ -190,8 +190,13 @@ export default function UserRolesPanel({ users = [], onUserUpdated, onRefresh, p
                     {u.phone ? ` · ${u.phone}` : ''}
                     {u.vehicle_info ? ` · ${u.vehicle_info}` : ''}
                   </p>
-                  {u.station_name && u.role === 'emergency_services' && (
-                    <p className="text-xs font-medium text-danger-text">Station: {u.station_name}</p>
+                  {(u.service_type || (u.station_name && u.role === 'emergency_services')) && (
+                    <p className="text-xs font-medium text-danger-text">
+                      ESV Unit: {u.service_type || u.station_name}
+                      {u.station_name && u.service_type && u.station_name !== u.service_type
+                        ? ` (${u.station_name})`
+                        : ''}
+                    </p>
                   )}
                 </div>
 

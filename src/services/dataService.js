@@ -207,12 +207,15 @@ export function getSavedUserSession() {
 }
 
 export async function registerRegularUser({
+  account_type = 'driver',
   full_name,
   email,
   phone = '',
   password,
   vehicle_info = '',
   blood_group = '',
+  service_type = '',
+  station_name = '',
   sos_contact_name = '',
   sos_contact_phone = '',
   sos_relation = 'Family',
@@ -230,18 +233,23 @@ export async function registerRegularUser({
     throw new Error('This email is reserved for the system administrator. Use Sign In instead.');
   }
 
+  const isEsv = account_type === 'esv';
   const cleanPhone = (phone || '').trim();
   const cleanName = (full_name || '').trim() || cleanEmail.split('@')[0];
+  const cleanService = (service_type || '').trim();
+  const cleanStation = (station_name || '').trim() || cleanService;
   const passwordHash = await hashPassword(cleanEmail, password);
+
   const profileRow = {
     account_key: cleanEmail,
-    role: 'driver', // Every new registration starts as a regular Driver login
+    role: isEsv ? 'emergency_services' : 'driver',
     full_name: cleanName,
     email: cleanEmail,
     phone: cleanPhone,
     vehicle_info: (vehicle_info || '').trim(),
-    blood_group: (blood_group || '').trim(),
-    station_name: '',
+    blood_group: isEsv ? '' : (blood_group || '').trim(),
+    station_name: isEsv ? cleanStation : '',
+    service_type: isEsv ? cleanService : '',
     location_sharing_enabled: Boolean(location_sharing_enabled),
     sms_permission_enabled: Boolean(sms_permission_enabled),
     password_hash: passwordHash,
@@ -283,8 +291,8 @@ export async function registerRegularUser({
     createdSession = { ...stripSensitive(created), signed_in_at: new Date().toISOString() };
   }
 
-  // Persist the user's real SOS emergency contact scoped to their account (never shared test defaults)
-  if ((sos_contact_name || '').trim() || (sos_contact_phone || '').trim()) {
+  // Persist the user's real SOS emergency contact scoped to their account
+  if (!isEsv && ((sos_contact_name || '').trim() || (sos_contact_phone || '').trim())) {
     await saveEmergencyContact(
       {
         driver_name: cleanName,
@@ -397,7 +405,7 @@ export async function fetchAllUsers() {
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
       .from('user_profiles')
-      .select('id, account_key, role, full_name, email, phone, vehicle_info, blood_group, station_name, created_at, updated_at')
+      .select('id, account_key, role, full_name, email, phone, vehicle_info, blood_group, station_name, service_type, created_at, updated_at')
       .order('created_at', { ascending: false });
     if (error) throw error;
     return data || [];
@@ -421,7 +429,7 @@ export async function updateUserRoleByAdmin(accountKey, nextRole, extraFields = 
       .from('user_profiles')
       .update(updates)
       .eq('account_key', accountKey)
-      .select('id, account_key, role, full_name, email, phone, vehicle_info, blood_group, station_name, created_at, updated_at')
+      .select('id, account_key, role, full_name, email, phone, vehicle_info, blood_group, station_name, service_type, created_at, updated_at')
       .single();
     if (error) throw error;
     return data;

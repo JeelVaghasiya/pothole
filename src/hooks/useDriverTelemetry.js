@@ -19,11 +19,12 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
   const [gpsError, setGpsError] = useState('');
   const [followUser, setFollowUser] = useState(true);
 
-  // Motion / Accelerometer state
+  // Motion / Accelerometer & Shake SOS state
   const [motionSupported, setMotionSupported] = useState(
     () => typeof window !== 'undefined' && 'DeviceMotionEvent' in window
   );
   const [motionPermission, setMotionPermission] = useState('unknown'); // unknown | granted | denied | prompt-required
+  const [shakeEnabled, setShakeEnabled] = useState(true);
   const [currentGForce, setCurrentGForce] = useState(1.0);
   const [peakGForce, setPeakGForce] = useState(1.0);
 
@@ -35,6 +36,10 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
   const latestLocationRef = useRef(location);
   latestLocationRef.current = location;
   const lastAccidentTriggerRef = useRef(0);
+  const prevRawAccRef = useRef(null);
+  const shakePeaksRef = useRef([]);
+  const shakeEnabledRef = useRef(shakeEnabled);
+  shakeEnabledRef.current = shakeEnabled;
   const onAccidentRef = useRef(onAccidentDetected);
   onAccidentRef.current = onAccidentDetected;
 
@@ -130,43 +135,122 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
     };
   }, [isSimulating, impactThresholdG, triggerCrashIfReady]);
 
-  // Accelerometer G-Force Accident Detection
+  // Accelerometer G-Force & Basic Phone Shake SOS Detection
   useEffect(() => {
     if (typeof window === 'undefined' || !('DeviceMotionEvent' in window)) {
       setMotionSupported(false);
       return;
     }
 
-    if (typeof DeviceMotionEvent.requestPermission === 'function' && motionPermission !== 'granted') {
-      setMotionPermission('prompt-required');
-      return;
-    }
-
-    setMotionPermission('granted');
+    let cancelled = false;
+    let firstTapListenerAdded = false;
 
     const handleMotion = (event) => {
-      const acc = event.accelerationIncludingGravity || event.acceleration;
-      if (!acc) return;
-      const x = acc.x || 0;
-      const y = acc.y || 0;
-      const z = acc.z || 0;
-      const gForce = Math.sqrt(x * x + y * y + z * z) / GRAVITY;
+      const inc = event.accelerationIncludingGravity;
+      const pure = event.acceleration;
+      if (!inc && !pure) return;
+
+      const gx = inc?.x || 0;
+      const gy = inc?.y || 0;
+      const gz = inc?.z || 0;
+      const rawMag = Math.sqrt(gx * gx + gy * gy + gz * gz);
+
+      const gForce = inc
+        ? rawMag / GRAVITY
+        : 1 + Math.sqrt((pure?.x || 0) ** 2 + (pure?.y || 0) ** 2 + (pure?.z || 0) ** 2) / GRAVITY;
 
       setCurrentGForce(Number(gForce.toFixed(2)));
       setPeakGForce((prev) => (gForce > prev ? Number(gForce.toFixed(2)) : prev));
 
+      const cur = prevSampleRef.current || latestLocationRef.current;
+
+      // 1. High-G crash impact detection
       if (gForce >= impactThresholdG) {
-        const cur = prevSampleRef.current || latestLocationRef.current;
+        shakePeaksRef.current = [];
         triggerCrashIfReady(gForce, cur.speedKmh || 0, 'accelerometer', {
           lat: cur.lat,
           lng: cur.lng,
         });
+        return;
+      }
+
+      // 2. Basic phone shake detection (detects 2 brisk hand-shake spikes within 1.5s)
+      if (!shakeEnabledRef.current) return;
+
+      const ax = pure?.x ?? gx;
+      const ay = pure?.y ?? gy;
+      const az = pure?.z ?? gz;
+      const pureMag = pure ? Math.sqrt((pure.x || 0) ** 2 + (pure.y || 0) ** 2 + (pure.z || 0) ** 2) : 0;
+
+      let jerkMag = 0;
+      if (prevRawAccRef.current) {
+        const dx = ax - prevRawAccRef.current.x;
+        const dy = ay - prevRawAccRef.current.y;
+        const dz = az - prevRawAccRef.current.z;
+        jerkMag = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      }
+      prevRawAccRef.current = { x: ax, y: ay, z: az };
+
+      const dynamicDelta = Math.abs(rawMag - GRAVITY);
+      const isShakeSpike = pureMag >= 6.5 || jerkMag >= 8.5 || dynamicDelta >= 6.8 || gForce >= 1.72;
+
+      if (isShakeSpike) {
+        const now = Date.now();
+        const recent = shakePeaksRef.current.filter((t) => now - t <= 1500);
+        const lastPeak = recent[recent.length - 1] || 0;
+        if (now - lastPeak >= 140) {
+          recent.push(now);
+        }
+        shakePeaksRef.current = recent;
+
+        if (recent.length >= 2) {
+          shakePeaksRef.current = [];
+          triggerCrashIfReady(Math.max(gForce, 1.85), cur.speedKmh || 0, 'shake_sos', {
+            lat: cur.lat,
+            lng: cur.lng,
+          });
+        }
       }
     };
 
+    // Always attach devicemotion listener immediately so synthetic/Chrome events work on frame 1
     window.addEventListener('devicemotion', handleMotion);
-    return () => window.removeEventListener('devicemotion', handleMotion);
-  }, [motionPermission, impactThresholdG, triggerCrashIfReady]);
+
+    const handleFirstTap = async () => {
+      try {
+        const res = await DeviceMotionEvent.requestPermission();
+        if (!cancelled) setMotionPermission(res === 'granted' ? 'granted' : 'denied');
+      } catch {
+        // Ignore
+      }
+    };
+
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      DeviceMotionEvent.requestPermission()
+        .then((res) => {
+          if (!cancelled) setMotionPermission(res === 'granted' ? 'granted' : 'denied');
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setMotionPermission('prompt-required');
+            firstTapListenerAdded = true;
+            window.addEventListener('pointerdown', handleFirstTap, { once: true });
+            window.addEventListener('click', handleFirstTap, { once: true });
+          }
+        });
+    } else {
+      setMotionPermission('granted');
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('devicemotion', handleMotion);
+      if (firstTapListenerAdded) {
+        window.removeEventListener('pointerdown', handleFirstTap);
+        window.removeEventListener('click', handleFirstTap);
+      }
+    };
+  }, [impactThresholdG, triggerCrashIfReady]);
 
   const requestMotionPermission = useCallback(async () => {
     if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
@@ -183,52 +267,68 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
     return true;
   }, []);
 
-  // Route Drive Simulation toward selected destination or active potholes
+  // Route Drive Simulation following real OSRM street coordinates or toward nearby potholes
   const startSimulation = useCallback(
-    (potholes = [], customDestination = null) => {
+    (potholes = [], customDestination = null, customRouteCoords = null) => {
       if (simTimerRef.current) clearInterval(simTimerRef.current);
 
       const startLat = location.lat;
       const startLng = location.lng;
       const active = potholes.filter((p) => p.status !== 'resolved');
 
-      let origin = { lat: startLat, lng: startLng };
-      let destination;
+      let pts = [];
 
-      if (customDestination && customDestination.lat != null && customDestination.lng != null) {
-        destination = { lat: customDestination.lat, lng: customDestination.lng };
+      if (Array.isArray(customRouteCoords) && customRouteCoords.length >= 2) {
+        // Resample street polyline evenly (~65 smooth steps along real streets & turns)
+        const targetCount = 65;
+        for (let i = 0; i <= targetCount; i++) {
+          const exactIdx = (i / targetCount) * (customRouteCoords.length - 1);
+          const lo = Math.floor(exactIdx);
+          const hi = Math.min(customRouteCoords.length - 1, lo + 1);
+          const frac = exactIdx - lo;
+          pts.push({
+            lat: customRouteCoords[lo][0] + (customRouteCoords[hi][0] - customRouteCoords[lo][0]) * frac,
+            lng: customRouteCoords[lo][1] + (customRouteCoords[hi][1] - customRouteCoords[lo][1]) * frac,
+          });
+        }
       } else {
-        let targetPothole = active[0];
-        if (active.length > 0) {
-          targetPothole = [...active].sort(
-            (a, b) =>
-              haversineDistanceMeters(startLat, startLng, a.latitude, a.longitude) -
-              haversineDistanceMeters(startLat, startLng, b.latitude, b.longitude)
-          )[0];
-        }
+        let origin = { lat: startLat, lng: startLng };
+        let destination;
 
-        if (targetPothole) {
-          const dist = haversineDistanceMeters(startLat, startLng, targetPothole.latitude, targetPothole.longitude);
-          const bearingToTarget =
-            dist > 15 ? calculateBearing(startLat, startLng, targetPothole.latitude, targetPothole.longitude) : 25;
-
-          if (dist > 600 || dist < 40) {
-            origin = offsetCoordinate(targetPothole.latitude, targetPothole.longitude, 310, (bearingToTarget + 180) % 360);
-          }
-          destination = offsetCoordinate(targetPothole.latitude, targetPothole.longitude, 180, bearingToTarget);
+        if (customDestination && customDestination.lat != null && customDestination.lng != null) {
+          destination = { lat: customDestination.lat, lng: customDestination.lng };
         } else {
-          destination = offsetCoordinate(startLat, startLng, 450, 22);
-        }
-      }
+          let targetPothole = active[0];
+          if (active.length > 0) {
+            targetPothole = [...active].sort(
+              (a, b) =>
+                haversineDistanceMeters(startLat, startLng, a.latitude, a.longitude) -
+                haversineDistanceMeters(startLat, startLng, b.latitude, b.longitude)
+            )[0];
+          }
 
-      const steps = 65;
-      const pts = [];
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        pts.push({
-          lat: origin.lat + (destination.lat - origin.lat) * t,
-          lng: origin.lng + (destination.lng - origin.lng) * t,
-        });
+          if (targetPothole) {
+            const dist = haversineDistanceMeters(startLat, startLng, targetPothole.latitude, targetPothole.longitude);
+            const bearingToTarget =
+              dist > 15 ? calculateBearing(startLat, startLng, targetPothole.latitude, targetPothole.longitude) : 25;
+
+            if (dist > 600 || dist < 40) {
+              origin = offsetCoordinate(targetPothole.latitude, targetPothole.longitude, 310, (bearingToTarget + 180) % 360);
+            }
+            destination = offsetCoordinate(targetPothole.latitude, targetPothole.longitude, 180, bearingToTarget);
+          } else {
+            destination = offsetCoordinate(startLat, startLng, 450, 22);
+          }
+        }
+
+        const steps = 65;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          pts.push({
+            lat: origin.lat + (destination.lat - origin.lat) * t,
+            lng: origin.lng + (destination.lng - origin.lng) * t,
+          });
+        }
       }
 
       simWaypointsRef.current = pts;
@@ -321,6 +421,8 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
     motionSupported,
     motionPermission,
     requestMotionPermission,
+    shakeEnabled,
+    setShakeEnabled,
     currentGForce,
     peakGForce,
     isSimulating,

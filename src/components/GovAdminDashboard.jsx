@@ -20,6 +20,7 @@ import {
   Users,
 } from 'lucide-react';
 import LeafletMap from './LeafletMap';
+import PlaceSearchBox from './PlaceSearchBox';
 import TiltCard from './TiltCard';
 import AdminDeleteDialog from './AdminDeleteDialog';
 import UserRolesPanel from './UserRolesPanel';
@@ -406,68 +407,87 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
       {activeSection === 'studio' && (
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="glass-panel-strong overflow-hidden rounded-3xl lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-separator px-4 py-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
-                <Crosshair className="h-4 w-4 text-accent-text" aria-hidden="true" />
-                <span>Click map to place pothole pin</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center rounded-xl border border-border-default bg-bg-sunken p-0.5">
-                  {[
-                    { id: 'light', label: 'Map' },
-                    { id: 'satellite', label: 'Satellite' },
-                    { id: 'dark', label: 'Night' },
-                  ].map((l) => (
-                    <button
-                      key={l.id}
-                      type="button"
-                      onClick={() => setAdminMapTheme(l.id)}
-                      className={`min-h-8 cursor-pointer rounded-lg px-2.5 text-xs font-semibold ${
-                        adminMapTheme === l.id
-                          ? 'bg-bg-surface text-accent-text shadow-sm'
-                          : 'text-text-secondary'
-                      }`}
-                    >
-                      {l.label}
-                    </button>
-                  ))}
+            <div className="space-y-2.5 border-b border-separator px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
+                  <Crosshair className="h-4 w-4 text-accent-text" aria-hidden="true" />
+                  <span>Click or search place to pin hazard</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPinDropMode((v) => !v)}
-                  className={`min-h-9 cursor-pointer rounded-xl px-3 text-xs font-semibold ${
-                    pinDropMode
-                      ? 'bg-accent-solid text-text-on-accent'
-                      : 'border border-border-default bg-bg-surface text-text-primary'
-                  }`}
-                >
-                  {pinDropMode ? 'Pin Drop: ON' : 'Pin Drop: OFF'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAdminGps}
-                  className="flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
-                >
-                  <LocateFixed className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
-                  Use My GPS
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await seedPotholesAroundLocation(draftPin.lat, draftPin.lng);
-                      await refreshAll();
-                      pushToast({ type: 'success', title: 'Seeded 5 Hazards', message: 'Added demo potholes around pin.' });
-                    } catch (err) {
-                      pushToast({ type: 'error', title: 'Seed Failed', message: err?.message });
-                    }
-                  }}
-                  className="flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
-                  Seed 5 Here
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center rounded-xl border border-border-default bg-bg-sunken p-0.5">
+                    {[
+                      { id: 'light', label: 'Map' },
+                      { id: 'satellite', label: 'Satellite' },
+                      { id: 'terrain', label: 'Terrain' },
+                      { id: 'dark', label: 'Night' },
+                    ].map((l) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => setAdminMapTheme(l.id)}
+                        className={`min-h-8 cursor-pointer rounded-lg px-2 text-xs font-semibold ${
+                          adminMapTheme === l.id
+                            ? 'bg-bg-surface text-accent-text shadow-sm'
+                            : 'text-text-secondary'
+                        }`}
+                      >
+                        {l.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPinDropMode((v) => !v)}
+                    className={`min-h-9 cursor-pointer rounded-xl px-3 text-xs font-semibold ${
+                      pinDropMode
+                        ? 'bg-accent-solid text-text-on-accent'
+                        : 'border border-border-default bg-bg-surface text-text-primary'
+                    }`}
+                  >
+                    {pinDropMode ? 'Pin Drop: ON' : 'Pin Drop: OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAdminGps}
+                    className="flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
+                  >
+                    <LocateFixed className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
+                    Use My GPS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await seedPotholesAroundLocation(draftPin.lat, draftPin.lng);
+                        await refreshAll();
+                        pushToast({ type: 'success', title: 'Seeded 5 Hazards', message: 'Added demo potholes around pin.' });
+                      } catch (err) {
+                        pushToast({ type: 'error', title: 'Seed Failed', message: err?.message });
+                      }
+                    }}
+                    className="flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
+                    Seed 5 Here
+                  </button>
+                </div>
               </div>
+              <PlaceSearchBox
+                compact={true}
+                userCoords={draftPin}
+                potholes={potholes}
+                placeholder="Search city, highway, or intersection..."
+                onSelectPlace={(place) => {
+                  setDraftPin({ lat: place.lat, lng: place.lng });
+                  setForm((f) => ({
+                    ...f,
+                    latitude: place.lat,
+                    longitude: place.lng,
+                    road_name: f.road_name || place.name,
+                  }));
+                  setFlyToTarget({ lat: place.lat, lng: place.lng, zoom: 16, ts: Date.now() });
+                }}
+              />
             </div>
             <div className="h-[300px] w-full sm:h-[440px]">
               <LeafletMap
