@@ -224,7 +224,15 @@ export default function LeafletMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !flyToTarget || flyToTarget.lat == null || flyToTarget.lng == null) return;
-    map.flyTo([flyToTarget.lat, flyToTarget.lng], flyToTarget.zoom || Math.max(map.getZoom(), 16), {
+    const tLat = Number(flyToTarget.lat);
+    const tLng = Number(flyToTarget.lng);
+    if (!Number.isFinite(tLat) || !Number.isFinite(tLng)) return;
+    const size = map.getSize();
+    if (!size || size.x <= 0 || size.y <= 0) {
+      map.invalidateSize();
+      return;
+    }
+    map.flyTo([tLat, tLng], flyToTarget.zoom || Math.max(map.getZoom(), 16), {
       duration: 0.7,
     });
   }, [flyToTarget]);
@@ -455,6 +463,9 @@ export default function LeafletMap({
 
     accidentMarkers.forEach((acc) => {
       if (acc.status === 'false_alarm' || acc.status === 'resolved') return;
+      const aLat = Number(acc.latitude);
+      const aLng = Number(acc.longitude);
+      if (!Number.isFinite(aLat) || !Number.isFinite(aLng)) return;
       const sosIcon = L.divIcon({
         className: 'roadpulse-sos-marker',
         iconSize: [36, 36],

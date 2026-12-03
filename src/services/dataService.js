@@ -731,6 +731,19 @@ export async function verifyShieldIncidentCode(code, customCoords = null) {
   return updateAccidentStatus(match.id, updates);
 }
 
+export async function acceptEmergencyDispatch(accidentId, unitName = 'EMS Rapid Unit 108') {
+  const events = await fetchAccidents();
+  const target = events.find((e) => e.id === accidentId);
+  if (!target) throw new Error('Incident not found.');
+  return updateAccidentStatus(accidentId, {
+    status: 'dispatched',
+    assigned_unit: unitName,
+    emergency_requested: true,
+    shield_verified: true,
+    dispatch_notes: `${target.dispatch_notes ? `${target.dispatch_notes} | ` : ''}Auto-received SOS accepted by ${unitName}. Rescue unit en route.`,
+  });
+}
+
 export async function verifyEmergencyDispatchPin(accidentId, enteredPin, unitName = 'EMS Rapid Unit 108') {
   const events = await fetchAccidents();
   const target = events.find((e) => e.id === accidentId);
@@ -747,6 +760,33 @@ export async function verifyEmergencyDispatchPin(accidentId, enteredPin, unitNam
 }
 
 // ---------------- SHIELD MUTUAL LINKS ----------------
+
+export async function fetchIncomingShieldLinks(phone) {
+  const targetDigits = String(phone || '').replace(/\D/g, '');
+  const norm = targetDigits.length >= 10 ? targetDigits.slice(-10) : targetDigits;
+  if (!norm) return [];
+
+  const localAll = readLocal(STORAGE_KEYS.shieldLinks, []);
+  const filterMatch = (rows) =>
+    (rows || []).filter((l) => {
+      const d = String(l.contact_phone || '').replace(/\D/g, '');
+      const lNorm = d.length >= 10 ? d.slice(-10) : d;
+      return lNorm.length >= 6 && lNorm === norm;
+    });
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('shield_links')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && data) return filterMatch(data);
+    } catch {
+      // Fallback to local
+    }
+  }
+  return filterMatch(localAll);
+}
 
 export async function fetchShieldLinks(accountKey = null) {
   const ownerKey = contactOwnerKey(accountKey);

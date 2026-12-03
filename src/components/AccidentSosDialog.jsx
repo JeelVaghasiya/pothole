@@ -1,12 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertOctagon,
-  PhoneCall,
-  MessageSquare,
   ShieldCheck,
   MapPin,
-  Copy,
-  Check,
   Send,
   Activity,
 } from 'lucide-react';
@@ -23,9 +19,7 @@ export default function AccidentSosDialog({
   const dialogRef = useRef(null);
   const countdownSec = Number(contact?.auto_sos_countdown_sec || 15);
   const [secondsLeft, setSecondsLeft] = useState(countdownSec);
-  const [phase, setPhase] = useState('countdown'); // countdown | sending | dispatched
-  const [dispatchedRecord, setDispatchedRecord] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [phase, setPhase] = useState('countdown'); // countdown | sending
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -34,7 +28,6 @@ export default function AccidentSosDialog({
     if (open) {
       setSecondsLeft(countdownSec);
       setPhase('countdown');
-      setDispatchedRecord(null);
       if (!dialog.open) {
         dialog.showModal();
       }
@@ -63,8 +56,11 @@ export default function AccidentSosDialog({
     if (phase !== 'countdown') return;
     setPhase('sending');
     const saved = await onDispatchSos(accidentContext);
-    setDispatchedRecord(saved);
-    setPhase('dispatched');
+    if (saved) {
+      onCloseAfterDispatch?.(saved);
+    } else {
+      setPhase('countdown');
+    }
   };
 
   useEffect(() => {
@@ -93,30 +89,12 @@ export default function AccidentSosDialog({
 
   const lat = accidentContext?.lat?.toFixed(6) ?? '0.000000';
   const lng = accidentContext?.lng?.toFixed(6) ?? '0.000000';
-  const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
-  const cleanPhone = (contact?.primary_phone || '').replace(/[^\d+]/g, '');
-  const pinCode = dispatchedRecord?.verification_code || '----';
   const alertReason =
     accidentContext?.detectionSource === 'shake_sos'
       ? 'Phone Shake'
       : accidentContext?.detectionSource === 'manual_sos'
       ? 'Manual SOS'
       : 'Impact Detected';
-
-  const smsBody = encodeURIComponent(
-    `EMERGENCY SOS from ${contact?.driver_name || 'RoadKavachIndia Driver'}: Urgent assistance requested (${alertReason}, speed ${accidentContext?.speedBeforeKmh || 0} km/h). Verification Code for Shield: ${pinCode}. Live GPS: ${mapsUrl}`
-  );
-
-  const handleCopySos = async () => {
-    const text = `EMERGENCY SOS - ${contact?.driver_name || 'Driver'}\nAlert: ${alertReason}\nVerification Code: ${pinCode}\nCoordinates: ${lat}, ${lng}\nMap: ${mapsUrl}`;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Ignore clipboard failures
-    }
-  };
 
   return (
     <dialog
@@ -133,12 +111,10 @@ export default function AccidentSosDialog({
             </div>
             <div>
               <p className="text-xs font-bold tracking-wider uppercase opacity-90">
-                {phase === 'dispatched' ? 'Emergency Alert Logged & Active' : 'Emergency Help Alert'}
+                Emergency Help Alert
               </p>
               <h1 id="sos-dialog-title" className="text-xl font-bold leading-tight text-text-on-danger">
-                {phase === 'dispatched'
-                  ? 'Emergency Contact Notified'
-                  : `Auto-SOS in ${secondsLeft}s`}
+                {phase === 'sending' ? 'Sending Live Location...' : `Auto-SOS in ${secondsLeft}s`}
               </h1>
             </div>
           </div>
@@ -209,67 +185,7 @@ export default function AccidentSosDialog({
 
           {phase === 'sending' && (
             <div className="rounded-2xl border border-danger-border bg-bg-dark p-4 text-center text-sm font-semibold text-text-inverse">
-              Logging incident GPS telemetry &amp; notifying emergency contact...
-            </div>
-          )}
-
-          {phase === 'dispatched' && (
-            <div className="space-y-3">
-              <div className="rounded-2xl border border-success-border bg-bg-dark p-3.5 text-xs text-text-inverse">
-                <p>
-                  Incident logged{dispatchedRecord?.id ? ` (#${String(dispatchedRecord.id).slice(0, 8)})` : ''} with
-                  live coordinates and shared with Emergency Services.
-                </p>
-                <div className="mt-2 flex items-center justify-between rounded-xl bg-bg-dark-sunken px-3 py-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-text-inverse-muted">
-                    Shield / EMS Verification Code:
-                  </span>
-                  <span className="font-mono text-lg font-extrabold tracking-widest text-warning-border">
-                    {pinCode}
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {cleanPhone && (
-                  <a
-                    href={`tel:${cleanPhone}`}
-                    className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-danger-solid px-4 py-3 text-sm font-bold text-text-on-danger transition-colors hover:bg-danger-solid-hover"
-                  >
-                    <PhoneCall className="h-4 w-4" aria-hidden="true" />
-                    Call {contact?.primary_name?.split(' ')[0] || 'Contact'}
-                  </a>
-                )}
-
-                {cleanPhone && (
-                  <a
-                    href={`sms:${cleanPhone}?body=${smsBody}`}
-                    className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent transition-colors hover:bg-accent-solid-hover"
-                  >
-                    <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                    Send GPS SMS
-                  </a>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleCopySos}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-border-dark bg-bg-dark px-4 py-2 text-xs font-semibold text-text-inverse transition-colors hover:bg-bg-dark-raised"
-                >
-                  {copied ? <Check className="h-4 w-4 text-success-border" /> : <Copy className="h-4 w-4" />}
-                  {copied ? 'SOS Coordinates Copied' : 'Copy SOS Details'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onCloseAfterDispatch}
-                  className="min-h-11 cursor-pointer rounded-xl bg-bg-surface px-5 py-2 text-xs font-semibold text-text-primary transition-colors hover:bg-bg-sunken"
-                >
-                  Return to Map
-                </button>
-              </div>
+              Sending live GPS to Emergency Services &amp; your emergency contact...
             </div>
           )}
         </div>

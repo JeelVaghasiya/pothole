@@ -1,20 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Ambulance,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Compass,
   CornerUpRight,
   Crosshair,
+  ExternalLink,
   Gauge,
-  KeyRound,
   LocateFixed,
+  MapPin,
+  Navigation,
   Plus,
   Save,
   Send,
   Shield,
-  ShieldCheck,
   Siren,
   Smartphone,
   UserCircle,
@@ -25,6 +27,7 @@ import {
 import LeafletMap from './LeafletMap';
 import PlaceSearchBox from './PlaceSearchBox';
 import AccidentSosDialog from './AccidentSosDialog';
+import FamilySosTrackingDialog from './FamilySosTrackingDialog';
 import { useDriverTelemetry } from '../hooks/useDriverTelemetry';
 import { requestCurrentGps } from '../lib/gps';
 import {
@@ -38,6 +41,7 @@ import {
   DEFAULT_SETTINGS,
   EMPTY_CONTACT,
   fetchAccidents,
+  fetchIncomingShieldLinks,
   fetchPotholes,
   fetchShieldLinks,
   getEmergencyContact,
@@ -47,8 +51,8 @@ import {
   saveShieldLink,
   subscribeToAccidents,
   subscribeToPotholes,
+  updateAccidentStatus,
   updateCurrentUserProfile,
-  verifyShieldIncidentCode,
 } from '../services/dataService';
 import {
   evaluateHazardsAhead,
@@ -56,12 +60,23 @@ import {
   SEVERITY_META,
   STATUS_META,
 } from '../lib/geo';
+import {
+  findFamilySosAlertsForUser,
+  getStatusLabelForFamily,
+} from '../lib/sosMatching';
 import { playWarningChime, speakHazardAlert } from '../lib/audioAlerts';
 
-export default function DriverDashboard({ session, activeSection, onSessionUpdate, pushToast }) {
+export default function DriverDashboard({
+  session,
+  activeSection,
+  onChangeSection,
+  onSessionUpdate,
+  pushToast,
+}) {
   const [potholes, setPotholes] = useState([]);
   const [accidents, setAccidents] = useState([]);
   const [shieldLinks, setShieldLinks] = useState([]);
+  const [incomingShieldLinks, setIncomingShieldLinks] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [contact, setContact] = useState(EMPTY_CONTACT);
 
@@ -107,36 +122,52 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
     shared_lat: '',
     shared_lng: '',
   });
-  const [coordLookup, setCoordLookup] = useState({ lat: '23.023800', lng: '72.572900', label: 'Protected Contact' });
-  const [shieldCodeInput, setShieldCodeInput] = useState('');
-  const [shieldVerifiedResult, setShieldVerifiedResult] = useState(null);
   const [locatingGps, setLocatingGps] = useState(false);
   const [reportFlyTarget, setReportFlyTarget] = useState(null);
-  const [shieldFlyTarget, setShieldFlyTarget] = useState(null);
+  const [myOwnSosIds, setMyOwnSosIds] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem(`rk_own_sos_${session?.account_key || 'anon'}`);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [dismissedFamilySosIds, setDismissedFamilySosIds] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem(`rk_dismiss_sos_${session?.account_key || 'anon'}`);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const lastSpokenRef = React.useRef({ id: null, time: 0 });
-  const shieldCoordTouchedRef = React.useRef(false);
 
   const loadAll = useCallback(async () => {
     try {
-      const [ph, acc, cfg, ec, links] = await Promise.all([
+      const ecPromise = getEmergencyContact(session?.account_key).then((ec) => {
+        setContact(ec);
+        setContactForm(ec);
+        return ec;
+      });
+      const [ph, acc, cfg, , links, incomingLinks] = await Promise.all([
         fetchPotholes(),
         fetchAccidents(),
         getSystemSettings(),
-        getEmergencyContact(session?.account_key),
+        ecPromise,
         fetchShieldLinks(session?.account_key),
+        fetchIncomingShieldLinks(session?.phone),
       ]);
       setPotholes(ph);
       setAccidents(acc);
       setSettings(cfg);
-      setContact(ec);
-      setContactForm(ec);
       setShieldLinks(links);
+      setIncomingShieldLinks(incomingLinks);
       setSoundEnabled(cfg.enable_voice_alerts ?? true);
     } catch (err) {
       pushToast({ type: 'error', title: 'Sync Error', message: err?.message });
     }
-  }, [pushToast, session?.account_key]);
+  }, [pushToast, session?.account_key, session?.phone]);
 
   useEffect(() => {
     setProfileForm({
@@ -183,16 +214,6 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
     }
   }, [activeSection === 'report']);
 
-  useEffect(() => {
-    if (telemetry.gpsStatus === 'live' && !shieldCoordTouchedRef.current) {
-      setCoordLookup((c) => ({
-        ...c,
-        lat: telemetry.location.lat.toFixed(6),
-        lng: telemetry.location.lng.toFixed(6),
-      }));
-    }
-  }, [telemetry.gpsStatus, telemetry.location.lat, telemetry.location.lng]);
-
   const hazardEval = useMemo(() => {
     return evaluateHazardsAhead({
       userLat: telemetry.location.lat,
@@ -226,8 +247,12 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
 
   const handleDispatchSos = async (ctx) => {
     try {
-      const targetName = contact.primary_name?.trim() || 'Emergency Helpline';
-      const targetPhone = contact.primary_phone?.trim() || '112';
+      const activeContact =
+        contact.primary_phone?.trim()
+          ? contact
+          : await getEmergencyContact(session?.account_key);
+      const targetName = activeContact.primary_name?.trim() || 'Emergency Helpline';
+      const targetPhone = activeContact.primary_phone?.trim() || '112';
       const saved = await reportAccident({
         latitude: ctx.lat,
         longitude: ctx.lng,
@@ -237,15 +262,26 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
         status: 'active_sos',
         emergency_contact_name: targetName,
         emergency_contact_phone: targetPhone,
-        emergency_contact_email: contact.primary_email || '',
-        driver_name: session?.full_name || contact.driver_name || 'Driver',
-        dispatch_notes: 'Triggered by RoadKavachIndia impact detection.',
+        emergency_contact_email: activeContact.primary_email || '',
+        driver_name: session?.full_name || activeContact.driver_name || 'Driver',
+        dispatch_notes: 'Emergency SOS sent automatically to ESV and emergency contacts.',
       });
+      if (saved?.id) {
+        setMyOwnSosIds((prev) => {
+          const next = [...new Set([...prev, String(saved.id)])];
+          try {
+            sessionStorage.setItem(`rk_own_sos_${session?.account_key || 'anon'}`, JSON.stringify(next));
+          } catch {
+            // Ignore storage errors
+          }
+          return next;
+        });
+      }
       await loadAll();
       pushToast({
-        type: 'error',
-        title: `SOS Dispatched (Code: ${saved.verification_code})`,
-        message: `${targetName} (${targetPhone}) and Emergency Services notified.`,
+        type: 'success',
+        title: 'Emergency Alert Sent',
+        message: `Live GPS automatically shared with Emergency Services and ${targetName} (${targetPhone}).`,
       });
       return saved;
     } catch (err) {
@@ -399,50 +435,47 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
     }
   };
 
-  const handleRequestShieldGps = async () => {
-    setLocatingGps(true);
-    try {
-      const gps = await requestCurrentGps();
-      shieldCoordTouchedRef.current = true;
-      setCoordLookup((c) => ({
-        ...c,
-        lat: gps.lat.toFixed(6),
-        lng: gps.lng.toFixed(6),
-      }));
-      setShieldFlyTarget({ lat: gps.lat, lng: gps.lng, zoom: 16, ts: Date.now() });
-      pushToast({
-        type: 'success',
-        title: 'Shield GPS Centered',
-        message: `${gps.lat}, ${gps.lng}`,
+  const handleDismissFamilyAlert = useCallback(
+    (alertIds) => {
+      const ids = (Array.isArray(alertIds) ? alertIds : [alertIds]).filter(Boolean).map(String);
+      if (ids.length === 0) return;
+      setDismissedFamilySosIds((prev) => {
+        const next = [...new Set([...prev, ...ids])];
+        try {
+          sessionStorage.setItem(`rk_dismiss_sos_${session?.account_key || 'anon'}`, JSON.stringify(next));
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
       });
-    } catch (err) {
-      pushToast({
-        type: 'warning',
-        title: 'GPS Unavailable',
-        message: err?.message || 'Tap the map or enter coordinates manually.',
-      });
-    } finally {
-      setLocatingGps(false);
-    }
+    },
+    [session?.account_key]
+  );
+
+  const handleNavigateToFamilyAlert = async (alert) => {
+    if (!alert) return;
+    handleDismissFamilyAlert([alert.id, ...familySosAlerts.map((a) => a.id)]);
+    onChangeSection?.('radar');
+    await planRouteToDestination({
+      lat: Number(alert.latitude),
+      lng: Number(alert.longitude),
+      label: `SOS: ${alert.driver_name}`,
+    });
+    setFlyToTarget({
+      lat: Number(alert.latitude),
+      lng: Number(alert.longitude),
+      zoom: 16,
+      ts: Date.now(),
+    });
   };
 
-  const handleVerifyShieldCode = async (e) => {
-    e.preventDefault();
+  const handleMarkOwnSosSafe = async (alertId) => {
     try {
-      const verified = await verifyShieldIncidentCode(shieldCodeInput, {
-        lat: coordLookup.lat,
-        lng: coordLookup.lng,
-      });
-      setShieldVerifiedResult(verified);
-      setShieldCodeInput('');
+      await updateAccidentStatus(alertId, { status: 'resolved' });
       await loadAll();
-      pushToast({
-        type: 'success',
-        title: 'Shield Code Verified!',
-        message: 'Incident location shared with nearby Emergency Services.',
-      });
+      pushToast({ type: 'success', title: 'Marked Safe', message: 'SOS alert closed cleanly.' });
     } catch (err) {
-      pushToast({ type: 'error', title: 'Verification Failed', message: err?.message });
+      pushToast({ type: 'error', title: 'Update Failed', message: err?.message });
     }
   };
 
@@ -454,6 +487,50 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
   const activeIncidents = useMemo(
     () => accidents.filter((a) => a.status !== 'resolved' && a.status !== 'false_alarm'),
     [accidents]
+  );
+
+  const familySosAlerts = useMemo(
+    () =>
+      findFamilySosAlertsForUser({
+        accidents,
+        session,
+        incomingShieldLinks,
+        myOwnSosIds,
+      }),
+    [accidents, session, incomingShieldLinks, myOwnSosIds]
+  );
+
+  const activePopupFamilyAlert = useMemo(
+    () => familySosAlerts.find((a) => !dismissedFamilySosIds.includes(String(a.id))) || null,
+    [familySosAlerts, dismissedFamilySosIds]
+  );
+
+  const myOwnActiveSos = useMemo(
+    () => activeIncidents.find((a) => myOwnSosIds.includes(String(a.id))) || null,
+    [activeIncidents, myOwnSosIds]
+  );
+
+  const renderDialogs = () => (
+    <>
+      <AccidentSosDialog
+        open={sosDialogOpen}
+        accidentContext={accidentContext}
+        contact={contact}
+        onCancelFalseAlarm={() => {
+          setSosDialogOpen(false);
+          pushToast({ type: 'info', title: 'SOS Cancelled', message: 'No emergency alert dispatched.' });
+        }}
+        onDispatchSos={handleDispatchSos}
+        onCloseAfterDispatch={() => setSosDialogOpen(false)}
+      />
+
+      <FamilySosTrackingDialog
+        alert={activePopupFamilyAlert}
+        userLocation={telemetry.location}
+        onNavigateToAlert={handleNavigateToFamilyAlert}
+        onDismiss={handleDismissFamilyAlert}
+      />
+    </>
   );
 
   // ==================== VIEW 1: GOOGLE MAPS-STYLE NAVIGATION ====================
@@ -468,6 +545,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
           followUser={telemetry.followUser}
           primaryHazardId={primaryHazard?.id || null}
           selectedPotholeId={selectedPothole?.id || null}
+          accidentMarkers={familySosAlerts}
           onSelectPothole={(ph) => {
             setSelectedPothole(ph);
             telemetry.setFollowUser(false);
@@ -665,11 +743,29 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
           </button>
         </div>
 
-        {/* Bottom Compact Dock — Hazard Advisory Pill (only when hazard ahead) + Spacious Speed & SOS Bar */}
+        {/* Bottom Compact Dock — Active SOS banner + Hazard Advisory Pill + Spacious Speed & SOS Bar */}
         <div
           data-hud-bottom
           className="pointer-events-none fixed right-3.5 bottom-4 left-3.5 z-20 flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)]"
         >
+          {myOwnActiveSos && (
+            <div className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-2.5 rounded-2xl border border-success-border bg-bg-surface/96 px-3.5 py-2 text-xs shadow-lg backdrop-blur-md">
+              <div className="flex min-w-0 items-center gap-2">
+                <Ambulance className="h-4 w-4 shrink-0 text-success-text" aria-hidden="true" />
+                <span className="truncate font-semibold text-text-primary">
+                  Help Notified · {getStatusLabelForFamily(myOwnActiveSos.status)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleMarkOwnSosSafe(myOwnActiveSos.id)}
+                className="shrink-0 cursor-pointer rounded-full border border-border-default bg-bg-sunken px-2.5 py-1 text-[11px] font-bold text-text-primary hover:bg-border-subtle"
+              >
+                I&apos;m Safe
+              </button>
+            </div>
+          )}
+
           {primaryHazard && (
             <div
               role="alert"
@@ -746,17 +842,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
           </div>
         </div>
 
-        <AccidentSosDialog
-          open={sosDialogOpen}
-          accidentContext={accidentContext}
-          contact={contact}
-          onCancelFalseAlarm={() => {
-            setSosDialogOpen(false);
-            pushToast({ type: 'info', title: 'SOS Cancelled', message: 'No emergency alert dispatched.' });
-          }}
-          onDispatchSos={handleDispatchSos}
-          onCloseAfterDispatch={() => setSosDialogOpen(false)}
-        />
+        {renderDialogs()}
       </div>
     );
   }
@@ -764,7 +850,8 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
   // ==================== VIEW 2: PROFILE & EMERGENCY CONTACT DETAILS ====================
   if (activeSection === 'profile') {
     return (
-      <main className="mx-auto max-w-5xl space-y-8 px-4 pt-18 pb-12 sm:px-8 lg:px-12">
+      <>
+        <main className="mx-auto max-w-5xl space-y-8 px-4 pt-18 pb-12 sm:px-8 lg:px-12">
         <div className="glass-panel-strong rounded-3xl p-6 sm:p-8">
           <div className="flex items-center gap-3 border-b border-separator pb-4">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-solid text-text-on-accent">
@@ -927,6 +1014,19 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
+                  <label htmlFor="pec-email" className="mb-1 block text-xs font-semibold text-text-primary">
+                    Primary Contact Email (Optional)
+                  </label>
+                  <input
+                    id="pec-email"
+                    type="email"
+                    value={contactForm.primary_email || ''}
+                    onChange={(e) => setContactForm((c) => ({ ...c, primary_email: e.target.value }))}
+                    placeholder="family@example.com"
+                    className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
+                  />
+                </div>
+                <div>
                   <label htmlFor="pec-sec-name" className="mb-1 block text-xs font-semibold text-text-primary">
                     Secondary Contact Name
                   </label>
@@ -964,12 +1064,15 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
           </form>
         </div>
       </main>
+      {renderDialogs()}
+      </>
     );
   }
 
   // ==================== VIEW 3: REPORT POTHOLES TO GOVERNMENT ====================
   if (activeSection === 'report') {
     return (
+      <>
       <main className="mx-auto max-w-6xl space-y-8 px-4 pt-18 pb-12 sm:px-8 lg:px-12">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="glass-panel-strong overflow-hidden rounded-3xl lg:col-span-6">
@@ -1153,11 +1256,16 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
           </div>
         </div>
       </main>
+      {renderDialogs()}
+      </>
     );
   }
 
-  // ==================== VIEW 4: SHIELD ====================
+  // ==================== VIEW 4: SHIELD LIVE FAMILY SOS TRACKING ====================
+  const featuredTrackingAlert = familySosAlerts[0] || myOwnActiveSos || null;
+
   return (
+    <>
     <main className="mx-auto max-w-6xl space-y-8 px-4 pt-18 pb-12 sm:px-8 lg:px-12">
       <div className="glass-panel-strong rounded-3xl p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-separator pb-5">
@@ -1166,163 +1274,144 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
               <Shield className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-text-primary">Shield Emergency Location Sharing</h1>
+              <h1 className="text-xl font-bold text-text-primary">
+                Family &amp; Contact Live SOS Tracking
+              </h1>
               <p className="text-xs text-text-secondary">
-                Verify an active SOS PIN to coordinate rapid roadside rescue.
+                Emergency Services are already alerted automatically when SOS triggers. Track loved ones live here.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="space-y-4 rounded-2xl border border-border-subtle bg-bg-sunken p-5">
-            <h2 className="flex items-center gap-2 text-base font-bold text-text-primary">
-              <KeyRound className="h-5 w-5 text-accent-text" aria-hidden="true" />
-              Verify Incident Code &amp; Alert Emergency Services
-            </h2>
-            <p className="text-xs text-text-secondary">
-              Enter the 4-digit code sent to the emergency contact to share crash coordinates with nearby responders.
-            </p>
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="space-y-4">
+            <div className="space-y-3 rounded-2xl border border-border-subtle bg-bg-sunken p-5">
+              <h2 className="flex items-center gap-2 text-base font-bold text-text-primary">
+                <Siren className="h-5 w-5 text-danger-text" aria-hidden="true" />
+                Active Live SOS Locations ({familySosAlerts.length + (myOwnActiveSos ? 1 : 0)})
+              </h2>
 
-            {activeIncidents.length > 0 && (
-              <div className="rounded-xl border border-warning-border bg-warning-subtle p-3 text-xs text-warning-text">
-                <p className="font-bold">Active Alert Codes:</p>
-                <div className="mt-1.5 flex flex-wrap gap-2">
-                  {activeIncidents.slice(0, 4).map((ev) => (
-                    <button
-                      key={ev.id}
-                      type="button"
-                      onClick={() => setShieldCodeInput(ev.verification_code)}
-                      className="font-mono cursor-pointer rounded-lg border border-warning-border bg-bg-surface px-2.5 py-1 text-xs font-bold text-text-primary hover:bg-bg-sunken"
+              {familySosAlerts.length === 0 && !myOwnActiveSos ? (
+                <div className="rounded-xl border border-dashed border-border-default bg-bg-surface p-6 text-center text-xs leading-relaxed text-text-secondary">
+                  No active SOS alerts linked to your account right now. Whenever a family member or trusted contact triggers SOS, their live accident location pops up on your screen automatically.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {familySosAlerts.map((alert) => (
+                    <article
+                      key={alert.id}
+                      className="space-y-3 rounded-2xl border border-danger-border bg-bg-surface p-4 shadow-sm"
                     >
-                      {ev.driver_name}: {ev.verification_code} {ev.shield_verified ? '✓' : ''}
-                    </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-extrabold text-danger-text">
+                            {alert.driver_name} needs assistance
+                          </p>
+                          <p className="text-[11px] font-semibold text-success-text">
+                            {getStatusLabelForFamily(alert.status)} · Ref #{alert.verification_code}
+                          </p>
+                        </div>
+                        <span className="font-mono rounded-full bg-danger-subtle px-2.5 py-1 text-[11px] font-bold text-danger-text">
+                          {Number(alert.latitude).toFixed(4)}, {Number(alert.longitude).toFixed(4)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleNavigateToFamilyAlert(alert)}
+                          className="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-accent-solid px-3.5 text-xs font-bold text-text-on-accent hover:bg-accent-solid-hover"
+                        >
+                          <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                          Track &amp; Navigate to Location
+                        </button>
+                        <a
+                          href={`https://maps.google.com/?q=${Number(alert.latitude).toFixed(6)},${Number(alert.longitude).toFixed(6)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border-default bg-bg-sunken px-3 text-xs font-semibold text-text-primary hover:bg-border-subtle"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
+                          Google Maps
+                        </a>
+                      </div>
+                    </article>
                   ))}
+
+                  {myOwnActiveSos && (
+                    <article className="space-y-2.5 rounded-2xl border border-success-border bg-success-subtle/60 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-bold text-text-primary">
+                            Your Active SOS Alert (Ref #{myOwnActiveSos.verification_code})
+                          </p>
+                          <p className="text-xs font-semibold text-success-text">
+                            {getStatusLabelForFamily(myOwnActiveSos.status)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleMarkOwnSosSafe(myOwnActiveSos.id)}
+                          className="min-h-9 cursor-pointer rounded-xl bg-success-solid px-3 text-xs font-bold text-text-on-success hover:bg-success-solid-hover"
+                        >
+                          Mark Myself Safe
+                        </button>
+                      </div>
+                    </article>
+                  )}
                 </div>
-              </div>
-            )}
-
-            <form onSubmit={handleVerifyShieldCode} className="space-y-3">
-              <div>
-                <label htmlFor="sh-code" className="mb-1 block text-xs font-semibold text-text-secondary">
-                  Unique Verification Code
-                </label>
-                <input
-                  id="sh-code"
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  value={shieldCodeInput}
-                  onChange={(e) => setShieldCodeInput(e.target.value)}
-                  placeholder="4-digit code"
-                  className="font-mono min-h-12 w-full rounded-xl border border-border-default bg-bg-surface px-4 text-lg font-bold tracking-widest text-text-primary"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="sh-lat" className="mb-1 block text-xs font-semibold text-text-secondary">
-                    Protected Person Latitude
-                  </label>
-                  <input
-                    id="sh-lat"
-                    type="number"
-                    step="0.000001"
-                    value={coordLookup.lat}
-                    onChange={(e) => {
-                      shieldCoordTouchedRef.current = true;
-                      setCoordLookup((c) => ({ ...c, lat: e.target.value }));
-                    }}
-                    className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-xs text-text-primary"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="sh-lng" className="mb-1 block text-xs font-semibold text-text-secondary">
-                    Protected Person Longitude
-                  </label>
-                  <input
-                    id="sh-lng"
-                    type="number"
-                    step="0.000001"
-                    value={coordLookup.lng}
-                    onChange={(e) => {
-                      shieldCoordTouchedRef.current = true;
-                      setCoordLookup((c) => ({ ...c, lng: e.target.value }));
-                    }}
-                    className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-xs text-text-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <button
-                  type="button"
-                  disabled={locatingGps}
-                  onClick={handleRequestShieldGps}
-                  className="flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-bold text-text-primary hover:bg-bg-sunken disabled:opacity-60"
-                >
-                  <LocateFixed className={`h-4 w-4 text-accent-text ${locatingGps ? 'animate-spin' : ''}`} aria-hidden="true" />
-                  {locatingGps ? 'Locating...' : 'Use My GPS'}
-                </button>
-                <button
-                  type="submit"
-                  className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent hover:bg-accent-solid-hover sm:col-span-2"
-                >
-                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                  Verify Code &amp; Share Location with Emergency Services
-                </button>
-              </div>
-            </form>
-
-            {shieldVerifiedResult && (
-              <div className="rounded-xl border border-success-border bg-success-subtle p-3.5 text-xs text-success-text">
-                <p className="flex items-center gap-1.5 font-bold">
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  Location Shared with Nearby Emergency Services!
-                </p>
-                <p className="mt-1">
-                  Incident #{String(shieldVerifiedResult.id).slice(0, 8)} verified at{' '}
-                  <span className="font-mono">
-                    {Number(shieldVerifiedResult.latitude).toFixed(5)},{' '}
-                    {Number(shieldVerifiedResult.longitude).toFixed(5)}
-                  </span>
-                  .
-                </p>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           <div className="space-y-4">
             <div className="overflow-hidden rounded-2xl border border-border-subtle bg-bg-surface">
-              <div className="border-b border-separator px-4 py-2.5 text-xs font-bold text-text-secondary">
-                Shared Coordinates Map ({coordLookup.lat}, {coordLookup.lng})
+              <div className="flex items-center justify-between border-b border-separator px-4 py-2.5 text-xs font-bold text-text-secondary">
+                <span className="flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 text-danger-text" aria-hidden="true" />
+                  {featuredTrackingAlert
+                    ? `Tracking: ${featuredTrackingAlert.driver_name}`
+                    : 'Your Live Shield Area'}
+                </span>
+                {featuredTrackingAlert && (
+                  <span className="font-mono text-accent-text">
+                    {Number(featuredTrackingAlert.latitude).toFixed(5)},{' '}
+                    {Number(featuredTrackingAlert.longitude).toFixed(5)}
+                  </span>
+                )}
               </div>
-              <div className="h-56 w-full">
+              <div className="h-60 w-full">
                 <LeafletMap
-                  center={[Number(coordLookup.lat) || 23.0225, Number(coordLookup.lng) || 72.5714]}
+                  center={[
+                    Number(featuredTrackingAlert?.latitude ?? telemetry.location.lat),
+                    Number(featuredTrackingAlert?.longitude ?? telemetry.location.lng),
+                  ]}
                   zoom={15}
                   userLocation={telemetry.location}
-                  interactiveAddMode={true}
-                  draftPin={{
-                    lat: Number(coordLookup.lat) || 23.0225,
-                    lng: Number(coordLookup.lng) || 72.5714,
-                  }}
-                  onMapClick={(lat, lng) => {
-                    shieldCoordTouchedRef.current = true;
-                    setCoordLookup((c) => ({ ...c, lat: lat.toFixed(6), lng: lng.toFixed(6) }));
-                  }}
-                  onDraftDragEnd={(lat, lng) => {
-                    shieldCoordTouchedRef.current = true;
-                    setCoordLookup((c) => ({ ...c, lat: lat.toFixed(6), lng: lng.toFixed(6) }));
-                  }}
-                  flyToTarget={shieldFlyTarget}
-                  accidentMarkers={activeIncidents}
+                  flyToTarget={
+                    featuredTrackingAlert
+                      ? {
+                          lat: Number(featuredTrackingAlert.latitude),
+                          lng: Number(featuredTrackingAlert.longitude),
+                          zoom: 16,
+                          ts: featuredTrackingAlert.id,
+                        }
+                      : null
+                  }
+                  accidentMarkers={[
+                    ...familySosAlerts,
+                    ...(myOwnActiveSos ? [myOwnActiveSos] : []),
+                  ]}
                 />
               </div>
             </div>
 
             <form onSubmit={handleAddShieldContact} className="space-y-3 rounded-2xl border border-border-subtle bg-bg-surface p-4">
-              <h2 className="text-sm font-bold text-text-primary">Add Mutual Shield Emergency Contact</h2>
+              <h2 className="text-sm font-bold text-text-primary">Add Trusted Family / Shield Contact</h2>
+              <p className="text-[11px] text-text-secondary">
+                Save family mobile numbers here — when you send SOS, live location automatically pops up on their RoadKavach account too.
+              </p>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input
                   type="text"
@@ -1346,7 +1435,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                 className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-default bg-bg-sunken px-4 text-xs font-bold text-text-primary hover:bg-border-subtle"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                Link Mutual Shield Contact
+                Link Trusted Family Contact
               </button>
 
               {shieldLinks.length > 0 && (
@@ -1367,5 +1456,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
         </div>
       </div>
     </main>
+    {renderDialogs()}
+    </>
   );
 }

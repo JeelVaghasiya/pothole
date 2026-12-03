@@ -35,9 +35,9 @@ async function runE2E() {
 
   const testTs = Date.now();
   const testUserEmail = `e2e-user-${testTs}@test.local`;
+  const testFamilyEmail = `e2e-family-${testTs}@test.local`;
   const testEsvEmail = `e2e-esv-${testTs}@test.local`;
   const testUserPass = 'Pass@1234';
-  let capturedPin = null;
 
   const browser = await chromium.launch({
     executablePath: CHROME_PATH,
@@ -177,11 +177,12 @@ async function runE2E() {
     assert(!sosDialogText.includes('Impact Force'), 'SOS dialog should not display technical G-force label');
     assert(!sosDialogText.includes('Priya Patel'), 'SOS dialog leaked hardcoded test contact');
     await page.getByRole('button', { name: /Send Emergency Alert Now/i }).click();
-    await page.waitForSelector('text=Shield / EMS Verification Code:', { timeout: 8000 });
-    capturedPin = (await page.locator('dialog span.font-mono.text-lg').textContent()).trim();
-    assert(/^\d{4}$/.test(capturedPin), `Expected 4-digit PIN code, got "${capturedPin}"`);
-    await page.getByRole('button', { name: /Return to Map/i }).click();
-    console.log(`   ✓ Google Maps search, street route, clean spacious map & Shake SOS PIN (${capturedPin}) verified`);
+    await page.waitForSelector('text=Emergency Alert Sent', { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 0, null, {
+      timeout: 5000,
+    });
+    await page.waitForSelector('text=Help Notified', { timeout: 5000 });
+    console.log('   ✓ Google Maps search, street route, Shake SOS & automatic modal close verified');
 
     // Hamburger Menu -> Night mode inside drawer + Profile
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
@@ -215,19 +216,19 @@ async function runE2E() {
     await page.getByRole('button', { name: /Submit Pothole Report to Government/i }).click();
     await page.waitForSelector('text=Pothole Complaint Submitted', { timeout: 8000 });
 
-    // Hamburger Menu -> Shield -> Use My GPS & Verify Code
+    // Hamburger Menu -> Shield (verifies live tracking UI with NO redundant verify-code-to-ESV form)
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
     await page.locator('aside').getByRole('button', { name: /^Shield\b/i }).click();
-    await page.waitForSelector('text=Shield Emergency Location Sharing', { timeout: 5000 });
-    await page.getByRole('button', { name: /Use My GPS/i }).click();
-    await page.waitForSelector('text=Shield GPS Centered', { timeout: 8000 });
-    assert.equal(await page.inputValue('#sh-lat'), '23.040100', 'Shield GPS latitude did not update');
-    await page.fill('#sh-code', capturedPin);
-    await page.getByRole('button', { name: /Verify Code & Share Location with Emergency Services/i }).click();
-    await page.waitForSelector('text=Location Shared with Nearby Emergency Services!', { timeout: 8000 });
-    console.log('   ✓ Driver Profile, Report Potholes GPS, and Shield GPS + verification verified');
+    await page.waitForSelector('text=Family & Contact Live SOS Tracking', { timeout: 5000 });
+    assert.equal(
+      await page.getByRole('button', { name: /Verify Code & Share Location/i }).count(),
+      0,
+      'Old redundant code re-send button should not exist in Shield'
+    );
+    await page.waitForSelector('text=Your Active SOS Alert', { timeout: 5000 });
+    console.log('   ✓ Driver Profile, Report Potholes GPS, and Shield live view verified');
 
-    // Sign out via Hamburger menu back to unified login (verifies form resets cleanly to Sign In tab)
+    // Sign out via Hamburger menu back to unified login
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
     await page.waitForSelector('aside[aria-label="Hamburger menu"]', { timeout: 5000 });
     await page.locator('aside').getByRole('button', { name: /Sign Out/i }).click();
@@ -236,6 +237,32 @@ async function runE2E() {
       .getByRole('tab', { name: /^Sign In$/i })
       .getAttribute('aria-selected');
     assert.equal(signInSelected, 'true', 'Sign Out should reset form to Sign In tab');
+
+    console.log('2B. Logging into Family / Emergency Contact account -> Automatic Live Tracking Popup...');
+    await page.getByRole('tab', { name: /Create Account/i }).click();
+    await page.getByRole('radio', { name: /^Driver$/i }).click();
+    await page.fill('#auth-fullname', 'Meera Solanki');
+    await page.fill('#auth-phone', '+91 9825099887');
+    await page.fill('#auth-email', testFamilyEmail);
+    await page.fill('#auth-password', testUserPass);
+    await page.fill('#auth-sos-name', 'Karan Solanki');
+    await page.fill('#auth-sos-phone', '+91 9825011223');
+    await page.locator('form button[type="submit"]').click();
+
+    await page.waitForSelector('#family-sos-title', { timeout: 10000 });
+    const famDialogText = await page.locator('dialog[open]').textContent();
+    assert(famDialogText.includes('Karan Solanki triggered SOS'), 'Family popup missing injured driver name');
+    assert(famDialogText.includes('Emergency Services Auto-Notified'), 'Family popup missing ESV status');
+    await page.getByRole('button', { name: /Track & Navigate to Location/i }).click();
+    await page.waitForSelector('button:has-text("Steps")', { timeout: 10000 });
+    await page.getByRole('button', { name: /Clear selected destination/i }).click();
+    console.log('   ✓ Family contact received automatic live accident popup & navigated straight to site');
+
+    // Sign out from Family account
+    await page.getByRole('button', { name: /Open navigation menu/i }).click();
+    await page.waitForSelector('aside[aria-label="Hamburger menu"]', { timeout: 5000 });
+    await page.locator('aside').getByRole('button', { name: /Sign Out/i }).click();
+    await page.waitForSelector('#auth-email', { timeout: 5000 });
 
     console.log('3. Testing Single Admin Login & Role Conversion...');
     await page.fill('#auth-email', adminEmail);
@@ -313,17 +340,15 @@ async function runE2E() {
     await page.locator('form button[type="submit"]').click();
 
     await page.waitForSelector('text=Emergency Services Dispatch Center', { timeout: 10000 });
-    await page.waitForSelector('text=SHIELD VERIFIED', { timeout: 8000 });
+    await page.waitForSelector('text=AUTO-RECEIVED BY ESV', { timeout: 8000 });
     assert.equal(
       await page.getByRole('button', { name: /Dispatch Drill/i }).count(),
       0,
       'Dispatch Drill test button should not exist'
     );
 
-    const pinInput = page.locator('input[placeholder="4-digit PIN"]').first();
-    await pinInput.fill(capturedPin);
-    await page.getByRole('button', { name: /Verify & Dispatch/i }).first().click();
-    await page.waitForSelector('text=PIN Verified, Unit Dispatched', { timeout: 8000 });
+    await page.getByRole('button', { name: /Accept & Dispatch Unit/i }).first().click();
+    await page.waitForSelector('text=Unit Dispatched', { timeout: 8000 });
 
     await page.getByRole('button', { name: /My GPS/i }).click();
     await page.waitForSelector('text=Unit GPS Updated', { timeout: 8000 });
@@ -376,10 +401,11 @@ async function runE2E() {
     if (supabase) {
       await supabase.from('accident_events').delete().in('driver_name', ['Aarav Driver', 'Karan Solanki', 'Preview User']);
       await supabase.from('emergency_contacts').delete().eq('device_id', `user:${testUserEmail}`);
+      await supabase.from('emergency_contacts').delete().eq('device_id', `user:${testFamilyEmail}`);
       await supabase.from('emergency_contacts').delete().ilike('device_id', 'user:preview-%@test.local');
       await supabase.from('emergency_contacts').delete().ilike('device_id', 'user:tmp-%@t.local');
       await supabase.from('emergency_contacts').delete().ilike('device_id', 'user:v3-vis-%@t.local');
-      await supabase.from('user_profiles').delete().in('email', [testUserEmail, testEsvEmail]);
+      await supabase.from('user_profiles').delete().in('email', [testUserEmail, testFamilyEmail, testEsvEmail]);
       await supabase.from('user_profiles').delete().ilike('email', 'preview-%@test.local');
       await supabase.from('user_profiles').delete().ilike('email', 'tmp-%@t.local');
       await supabase.from('user_profiles').delete().ilike('email', 'v3-vis-%@t.local');

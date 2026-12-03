@@ -14,12 +14,12 @@ import LeafletMap from './LeafletMap';
 import TiltCard from './TiltCard';
 import { requestCurrentGps } from '../lib/gps';
 import {
+  acceptEmergencyDispatch,
   DEFAULT_COORDS,
   fetchAccidents,
   fetchPotholes,
   subscribeToAccidents,
   updateAccidentStatus,
-  verifyEmergencyDispatchPin,
 } from '../services/dataService';
 import { formatDistance, haversineDistanceMeters } from '../lib/geo';
 
@@ -42,7 +42,6 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
     accuracy: 40,
   });
   const [flyToTarget, setFlyToTarget] = useState(null);
-  const [pinInputs, setPinInputs] = useState({});
   const [loading, setLoading] = useState(true);
   const emsRef = useRef(null);
 
@@ -112,22 +111,20 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
     [enrichedCases]
   );
 
-  const handlePinVerify = async (accidentId) => {
-    const pin = pinInputs[accidentId] || '';
+  const handleAcceptDispatch = async (accidentId) => {
     try {
-      await verifyEmergencyDispatchPin(
+      await acceptEmergencyDispatch(
         accidentId,
-        pin,
         session?.station_name || session?.full_name || 'EMS Unit 108'
       );
       pushToast({
         type: 'success',
-        title: 'PIN Verified, Unit Dispatched',
+        title: 'Unit Dispatched',
         message: 'Rescue team confirmed and status set to Dispatched.',
       });
       await loadData();
     } catch (err) {
-      pushToast({ type: 'error', title: 'PIN Verification Failed', message: err?.message });
+      pushToast({ type: 'error', title: 'Dispatch Failed', message: err?.message });
     }
   };
 
@@ -203,10 +200,10 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
         </TiltCard>
         <TiltCard className="ems-kpi glass-panel-strong rounded-2xl p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-text-muted">
-            Shield-Verified Incidents
+            Auto-Received Active
           </p>
           <p className="font-mono mt-1.5 text-3xl font-extrabold text-accent-text">
-            {accidents.filter((a) => a.shield_verified).length}
+            {accidents.filter((a) => a.status === 'active_sos' || a.status === 'acknowledged').length}
           </p>
         </TiltCard>
         <TiltCard className="ems-kpi glass-panel-strong rounded-2xl p-4">
@@ -245,8 +242,8 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
           <h2 className="flex items-center gap-2 text-base font-bold text-text-primary">
             <KeyRound className="h-5 w-5 text-accent-text" aria-hidden="true" />
             {activeSection === 'alerts'
-              ? 'Nearby Accident Alerts'
-              : 'Requested Assistance PIN Verification'}
+              ? 'Nearby Accident Alerts (Auto-Received)'
+              : 'Live Emergency Dispatch Queue'}
           </h2>
         </div>
 
@@ -270,12 +267,10 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
                     >
                       {item.status.replace('_', ' ')}
                     </span>
-                    {item.shield_verified && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-accent-border bg-accent-subtle px-2.5 py-0.5 text-[11px] font-bold text-accent-text">
-                        <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                        SHIELD VERIFIED
-                      </span>
-                    )}
+                    <span className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success-subtle px-2.5 py-0.5 text-[11px] font-bold text-success-text">
+                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                      AUTO-RECEIVED BY ESV
+                    </span>
                     <span className="text-sm font-bold text-text-primary">{item.driver_name}</span>
                     <span className="font-mono text-xs font-semibold text-accent-text">
                       {formatDistance(item.distanceM)} away
@@ -290,41 +285,24 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
                   </p>
 
                   <p className="text-xs text-text-secondary">
-                    ICE: <strong>{item.emergency_contact_name}</strong> ({item.emergency_contact_phone}) ·{' '}
-                    PIN:{' '}
+                    Contact: <strong>{item.emergency_contact_name}</strong> ({item.emergency_contact_phone}) ·{' '}
+                    Ref:{' '}
                     <code className="rounded border border-warning-border bg-warning-subtle px-1.5 py-0.5 font-mono font-bold text-warning-text">
-                      {item.verification_code}
+                      #{item.verification_code}
                     </code>
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   {item.status === 'active_sos' || item.status === 'acknowledged' ? (
-                    <div className="flex items-center gap-1.5">
-                      <label htmlFor={`pin-${item.id}`} className="visually-hidden">
-                        Enter 4-digit PIN for {item.driver_name}
-                      </label>
-                      <input
-                        id={`pin-${item.id}`}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="4-digit PIN"
-                        value={pinInputs[item.id] ?? ''}
-                        onChange={(e) =>
-                          setPinInputs((p) => ({ ...p, [item.id]: e.target.value }))
-                        }
-                        className="font-mono h-10 w-28 rounded-xl border border-border-default bg-bg-surface px-3 text-center text-sm font-bold tracking-widest text-text-primary"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handlePinVerify(item.id)}
-                        className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-accent-solid px-3.5 text-xs font-bold text-text-on-accent hover:bg-accent-solid-hover"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Verify &amp; Dispatch
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleAcceptDispatch(item.id)}
+                      className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-accent-solid px-4 text-xs font-bold text-text-on-accent hover:bg-accent-solid-hover"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Accept &amp; Dispatch Unit
+                    </button>
                   ) : null}
 
                   <button

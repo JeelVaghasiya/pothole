@@ -384,6 +384,7 @@ export default function HomePage() {
           <DriverDashboard
             session={session}
             activeSection={activeSection}
+            onChangeSection={setActiveSection}
             onSessionUpdate={setSession}
             pushToast={pushToast}
           />
