@@ -13,9 +13,9 @@ import {
   KeyRound,
   Siren,
   LogOut,
-  ShieldCheck,
   Users,
 } from 'lucide-react';
+import { BrandEmblem, BrandWordmark } from './BrandEmblem';
 
 const MENU_BY_ROLE = {
   driver: [
@@ -70,20 +70,21 @@ export default function HamburgerNav({ session, activeSection, onSelectSection, 
             </button>
 
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-solid text-text-on-accent">
-                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-base font-bold tracking-tight text-text-primary">
-                    RoadKavachIndia
-                  </span>
-                  <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${roleBadge.pill}`}>
+              <BrandEmblem className="h-9 w-9" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <BrandWordmark compact={true} />
+                  <span
+                    className={`hidden rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap sm:inline-flex ${roleBadge.pill}`}
+                  >
                     {roleBadge.label}
                   </span>
                 </div>
+                <p className="truncate text-[11px] font-medium text-text-secondary sm:hidden">
+                  {roleBadge.label}
+                </p>
                 <p className="hidden text-[11px] text-text-secondary sm:block">
-                  Detects the Danger. Connects the Help.
+                  “Detects the Danger. Connects the Help.”
                 </p>
               </div>
             </div>

@@ -80,11 +80,21 @@ async function runE2E() {
     assert(bodyText.includes('Owned by Biswajit Majumder. All Rights Reserved © 2026.'), 'Missing footer ownership');
     console.log('   ✓ Homepage single login UI, tagline, SDG 11, disclaimer & footer verified');
 
-    // Mobile portrait check on Homepage
+    // Mobile portrait check on Homepage (must fit Sign In above the 667px fold with zero overflow)
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.waitForTimeout(250);
-    const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    assert.equal(homeOverflow, false, 'Homepage overflows horizontally on 375x667 portrait');
+    await page.waitForTimeout(300);
+    const mobileHome = await page.evaluate(() => {
+      const submitRect = document.querySelector('form button[type="submit"]')?.getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        submitBottom: submitRect ? submitRect.bottom : 9999,
+      };
+    });
+    assert.equal(mobileHome.overflow, false, 'Homepage overflows horizontally on 375x667 portrait');
+    assert(
+      mobileHome.submitBottom <= 667,
+      `Sign In button pushed below mobile 667px fold (bottom=${mobileHome.submitBottom}px)`
+    );
     await page.setViewportSize({ width: 1280, height: 840 });
 
     console.log('2. Creating regular user account with real phone & SOS contact -> Driver Dashboard...');
