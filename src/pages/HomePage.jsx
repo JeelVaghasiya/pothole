@@ -2,13 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
+  Ambulance,
   Building2,
+  Car,
   Eye,
   EyeOff,
+  Landmark,
   LogIn,
   MapPin,
   Radar,
   ShieldCheck,
+  Siren,
   UserPlus,
 } from 'lucide-react';
 import TiltCard from '../components/TiltCard';
@@ -39,6 +43,12 @@ const ROLE_LABELS = {
   gov_admin: 'Government Admin',
   emergency_services: 'Emergency Services',
 };
+
+const PILLARS = [
+  { label: 'Driver', detail: '100m radar & SOS', Icon: Car },
+  { label: 'Authority', detail: 'Complaint oversight', Icon: Landmark },
+  { label: 'Emergency', detail: 'PIN rescue dispatch', Icon: Ambulance },
+];
 
 const SDG_SLOGANS = [
   '“Detecting hazards before they become tragedies.”',
@@ -73,6 +83,9 @@ export default function HomePage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState('');
+  const [sosContactName, setSosContactName] = useState('');
+  const [sosContactPhone, setSosContactPhone] = useState('');
+  const [sosRelation, setSosRelation] = useState('Family');
   const [vehicleInfo, setVehicleInfo] = useState('');
   const [bloodGroup, setBloodGroup] = useState('');
   const [authError, setAuthError] = useState('');
@@ -101,39 +114,38 @@ export default function HomePage() {
 
     const ctx = gsap.context(() => {
       gsap.from('.ag-hero-item', {
-        y: 20,
+        y: 18,
         opacity: 0,
-        duration: 0.55,
+        duration: 0.5,
         stagger: 0.08,
         ease: 'power3.out',
       });
 
       gsap.from('.ag-auth-card', {
-        y: 24,
-        rotateX: 5,
+        y: 22,
+        rotateX: 4,
         opacity: 0,
-        duration: 0.55,
+        duration: 0.52,
         ease: 'power3.out',
-        delay: 0.1,
+        delay: 0.08,
       });
 
       gsap.utils.toArray('.ag-scroll-float').forEach((el) => {
         gsap.from(el, {
-          y: 28,
-          rotation: 0.8,
+          y: 26,
           opacity: 0,
-          duration: 0.6,
+          duration: 0.55,
           ease: 'power3.out',
           scrollTrigger: {
             trigger: el,
-            start: 'top 88%',
+            start: 'top 90%',
             once: true,
           },
         });
       });
 
       gsap.to('.ag-parallax-orb', {
-        yPercent: -16,
+        yPercent: -14,
         ease: 'none',
         scrollTrigger: {
           trigger: landingRef.current,
@@ -210,6 +222,9 @@ export default function HomePage() {
               password,
               vehicle_info: vehicleInfo,
               blood_group: bloodGroup,
+              sos_contact_name: sosContactName,
+              sos_contact_phone: sosContactPhone,
+              sos_relation: sosRelation,
             })
           : await loginUnified({ email, password });
 
@@ -237,6 +252,9 @@ export default function HomePage() {
     setEmail('');
     setPassword('');
     setPhone('');
+    setSosContactName('');
+    setSosContactPhone('');
+    setSosRelation('Family');
     setVehicleInfo('');
     setBloodGroup('');
     setAuthError('');
@@ -287,87 +305,149 @@ export default function HomePage() {
       ref={landingRef}
       className="relative min-h-[100dvh] overflow-x-hidden bg-bg-page text-text-primary"
     >
-      {/* Subtle Architectural Neutral Depth Layer */}
+      {/* Subtle Architectural Depth Layer */}
       <div
         aria-hidden="true"
-        className="ag-parallax-orb pointer-events-none fixed -top-40 -left-32 h-[28rem] w-[28rem] rounded-full bg-accent-subtle opacity-90 blur-3xl"
+        className="ag-parallax-orb pointer-events-none fixed -top-44 -left-32 h-[30rem] w-[30rem] rounded-full bg-accent-subtle opacity-90 blur-3xl"
       />
       <div
         aria-hidden="true"
-        className="ag-parallax-orb pointer-events-none fixed top-1/3 -right-32 h-[24rem] w-[24rem] rounded-full bg-bg-sunken opacity-90 blur-3xl"
+        className="ag-parallax-orb pointer-events-none fixed top-1/3 -right-32 h-[26rem] w-[26rem] rounded-full bg-bg-sunken opacity-90 blur-3xl"
       />
 
-      {/* Top-Left Brand & Tagline */}
-      <header className="relative z-10 mx-auto max-w-6xl px-4 pt-6 sm:px-8 sm:pt-7">
-        <div className="ag-hero-item flex items-center gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-solid text-text-on-accent shadow-sm">
-            <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+      {/* Sticky Top Brand Header */}
+      <header className="sticky top-0 z-30 border-b border-separator/80 bg-bg-surface/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-solid text-text-on-accent shadow-sm sm:h-11 sm:w-11 sm:rounded-2xl">
+              <ShieldCheck className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-text-primary sm:text-xl">
+                RoadKavachIndia
+              </h1>
+              <p className="text-xs font-semibold text-accent-text sm:text-sm">
+                “Detects the Danger. Connects the Help.”
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
-              RoadKavachIndia
-            </h1>
-            <p className="text-sm font-semibold text-accent-text">
-              “Detects the Danger. Connects the Help.”
-            </p>
+
+          <div className="hidden items-center gap-2 sm:flex">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-border bg-accent-subtle px-3 py-1 text-xs font-semibold text-accent-text">
+              <Radar className="h-3.5 w-3.5" aria-hidden="true" />
+              UN SDG 11 Road Safety
+            </span>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-4 pt-6 pb-14 sm:px-8 sm:pt-10">
-        {/* Hero + Single Unified Sign In / Create Account Card */}
-        <section className="antigravity-perspective grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:items-center">
-          <div className="ag-hero-item space-y-6 lg:col-span-6">
-            <div>
-              <h2 className="text-3xl font-extrabold tracking-tight text-text-primary sm:text-5xl sm:leading-[1.1]">
-                Spot potholes early. Reach help faster.
+      <main className="relative z-10 mx-auto max-w-6xl px-4 pt-7 pb-14 sm:px-8 sm:pt-11">
+        {/* Hero Stage + Unified Account Access */}
+        <section className="antigravity-perspective grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
+          {/* Left Column: Core Proposition + Spatial Radar Card */}
+          <div className="space-y-6 lg:col-span-6 lg:pt-2">
+            <div className="ag-hero-item space-y-3.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-border bg-accent-subtle px-3 py-1 text-xs font-bold text-accent-text">
+                100m Hazard Radar &amp; Crash SOS
+              </span>
+              <h2 className="text-3xl font-extrabold tracking-tight text-text-primary sm:text-5xl sm:leading-[1.08]">
+                Detect Potholes Early.
+                <span className="block text-accent-text">Reach Help Faster.</span>
               </h2>
-              <p className="mt-4 max-w-xl text-sm leading-relaxed text-text-secondary sm:text-base">
-                Sign in with your account to open your assigned workspace: Driver 100-metre hazard
-                radar, Government complaint oversight, or Emergency dispatch response.
+              <p className="max-w-xl text-sm leading-relaxed text-text-secondary sm:text-base">
+                Get spoken 100-metre hazard warnings while driving, route pothole complaints to
+                road authorities, and dispatch verified SOS alerts when impacts happen.
               </p>
             </div>
 
-            {/* Isometric 3D Radar Preview */}
-            <div className="iso-stage hidden h-52 items-center justify-start lg:flex">
-              <div className="iso-grid-plane relative h-48 w-64 rounded-3xl border border-border-strong bg-bg-dark p-4 shadow-2xl">
+            {/* Live Safety Preview Telemetry Card */}
+            <TiltCard maxTilt={5} className="ag-hero-item">
+              <div className="relative overflow-hidden rounded-3xl border border-border-dark-subtle bg-bg-dark p-5 text-text-inverse shadow-xl">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-3xl opacity-15"
+                  className="pointer-events-none absolute inset-0 opacity-12"
                   style={{
                     backgroundImage:
                       'linear-gradient(to right, var(--color-accent-on-dark) 1px, transparent 1px), linear-gradient(to bottom, var(--color-accent-on-dark) 1px, transparent 1px)',
-                    backgroundSize: '26px 26px',
+                    backgroundSize: '28px 28px',
                   }}
                 />
-                <div className="iso-floating-layer relative flex h-full flex-col justify-between">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-border bg-bg-dark-sunken px-2.5 py-1 text-[10px] font-bold text-accent-on-dark">
-                      <Radar className="h-3 w-3" aria-hidden="true" />
-                      100m Range
+                <div className="relative space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-border bg-bg-dark-sunken px-3 py-1 text-xs font-bold text-accent-on-dark">
+                      <Radar className="h-3.5 w-3.5" aria-hidden="true" />
+                      100m Active Range
                     </span>
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-danger-solid text-text-on-danger shadow-md">
-                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-danger-solid px-2.5 py-1 text-[11px] font-bold text-text-on-danger">
+                      <MapPin className="h-3 w-3" aria-hidden="true" />
+                      Live GPS
                     </span>
                   </div>
 
-                  <div className="rounded-2xl border border-border-dark bg-bg-dark-sunken/90 px-3.5 py-2.5">
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-accent-on-dark">
-                      Unified Access
-                    </p>
-                    <p className="mt-0.5 text-xs font-semibold text-text-inverse">
-                      Driver · Government · Emergency
-                    </p>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark-sunken/90 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-text-inverse-muted">
+                        Warning
+                      </p>
+                      <p className="font-mono mt-1 text-base font-extrabold text-accent-on-dark sm:text-lg">
+                        100m
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark-sunken/90 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-text-inverse-muted">
+                        Advisory
+                      </p>
+                      <p className="font-mono mt-1 text-base font-extrabold text-warning-border sm:text-lg">
+                        20 km/h
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark-sunken/90 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-text-inverse-muted">
+                        Rescue
+                      </p>
+                      <p className="font-mono mt-1 text-base font-extrabold text-success-border sm:text-lg">
+                        4-Pin SOS
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
+            </TiltCard>
+
+            {/* Three Connected Workspaces */}
+            <div className="ag-hero-item grid grid-cols-3 gap-2.5">
+              {PILLARS.map(({ label, detail, Icon }) => (
+                <div
+                  key={label}
+                  className="glass-panel rounded-2xl border border-border-subtle p-3 text-left"
+                >
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-accent-border bg-accent-subtle text-accent-text">
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <p className="mt-2 text-xs font-bold text-text-primary sm:text-sm">{label}</p>
+                  <p className="text-[11px] leading-snug text-text-secondary">{detail}</p>
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* Single Unified Login / Registration Card */}
+          {/* Right Column: Unified Account Card */}
           <div className="lg:col-span-6">
-            <TiltCard maxTilt={4} className="ag-auth-card">
-              <div className="glass-panel-strong rounded-3xl p-5 sm:p-7">
+            <TiltCard maxTilt={3} className="ag-auth-card">
+              <div className="glass-panel-strong rounded-3xl p-5 shadow-xl sm:p-7">
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-bold tracking-tight text-text-primary">
+                      {authMode === 'signin' ? 'Sign In to RoadKavachIndia' : 'Create Your Account'}
+                    </h3>
+                    <p className="text-xs text-text-secondary">
+                      {authMode === 'signin'
+                        ? 'Enter your email and password to open your dashboard.'
+                        : 'Register with your own phone and emergency SOS contact.'}
+                    </p>
+                  </div>
+                </div>
+
                 <div
                   role="tablist"
                   aria-label="Account mode"
@@ -403,34 +483,55 @@ export default function HomePage() {
                   </button>
                 </div>
 
-                <form onSubmit={handleAuthSubmit} className="mt-5 space-y-4">
+                <form onSubmit={handleAuthSubmit} className="mt-5 space-y-3.5">
                   {authMode === 'signup' && (
-                    <div>
-                      <label
-                        htmlFor="auth-fullname"
-                        className="mb-1.5 block text-xs font-semibold text-text-secondary"
-                      >
-                        Full Name
-                      </label>
-                      <input
-                        id="auth-fullname"
-                        type="text"
-                        required
-                        autoComplete="name"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        placeholder="e.g., Aarav Sharma"
-                        className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
-                      />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="auth-fullname"
+                          className="mb-1 block text-xs font-semibold text-text-secondary"
+                        >
+                          Full Name <span className="text-danger-text">*</span>
+                        </label>
+                        <input
+                          id="auth-fullname"
+                          type="text"
+                          required
+                          autoComplete="name"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          placeholder="Your full name"
+                          className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="auth-phone"
+                          className="mb-1 block text-xs font-semibold text-text-secondary"
+                        >
+                          Mobile Number <span className="text-danger-text">*</span>
+                        </label>
+                        <input
+                          id="auth-phone"
+                          type="tel"
+                          required
+                          autoComplete="tel"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="+91 mobile number"
+                          className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
+                        />
+                      </div>
                     </div>
                   )}
 
                   <div>
                     <label
                       htmlFor="auth-email"
-                      className="mb-1.5 block text-xs font-semibold text-text-secondary"
+                      className="mb-1 block text-xs font-semibold text-text-secondary"
                     >
-                      Email Address
+                      Email Address <span className="text-danger-text">*</span>
                     </label>
                     <input
                       id="auth-email"
@@ -447,9 +548,9 @@ export default function HomePage() {
                   <div>
                     <label
                       htmlFor="auth-password"
-                      className="mb-1.5 block text-xs font-semibold text-text-secondary"
+                      className="mb-1 block text-xs font-semibold text-text-secondary"
                     >
-                      Password
+                      Password <span className="text-danger-text">*</span>
                     </label>
                     <div className="relative">
                       <input
@@ -461,7 +562,7 @@ export default function HomePage() {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder={
-                          authMode === 'signup' ? 'At least 6 characters' : 'Enter your password'
+                          authMode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'
                         }
                         className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface py-2 pr-11 pl-3.5 text-base text-text-primary"
                       />
@@ -482,45 +583,86 @@ export default function HomePage() {
 
                   {authMode === 'signup' && (
                     <>
-                      <div>
-                        <label
-                          htmlFor="auth-phone"
-                          className="mb-1.5 block text-xs font-semibold text-text-secondary"
-                        >
-                          Phone Number (Optional)
-                        </label>
-                        <input
-                          id="auth-phone"
-                          type="tel"
-                          autoComplete="tel"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="+91 98XXXXXXXX"
-                          className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
-                        />
+                      <div className="space-y-3 rounded-2xl border border-danger-border bg-danger-subtle p-3.5">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-danger-text">
+                          <Siren className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Emergency SOS Contact</span>
+                        </div>
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <div>
+                            <label
+                              htmlFor="auth-sos-name"
+                              className="mb-1 block text-xs font-semibold text-text-primary"
+                            >
+                              Contact Name <span className="text-danger-text">*</span>
+                            </label>
+                            <input
+                              id="auth-sos-name"
+                              type="text"
+                              required
+                              value={sosContactName}
+                              onChange={(e) => setSosContactName(e.target.value)}
+                              placeholder="Guardian or family name"
+                              className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-base text-text-primary"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="auth-sos-phone"
+                              className="mb-1 block text-xs font-semibold text-text-primary"
+                            >
+                              SOS Mobile Number <span className="text-danger-text">*</span>
+                            </label>
+                            <input
+                              id="auth-sos-phone"
+                              type="tel"
+                              required
+                              value={sosContactPhone}
+                              onChange={(e) => setSosContactPhone(e.target.value)}
+                              placeholder="+91 emergency number"
+                              className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-base text-text-primary"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="auth-sos-relation"
+                            className="mb-1 block text-xs font-semibold text-text-primary"
+                          >
+                            Relationship
+                          </label>
+                          <input
+                            id="auth-sos-relation"
+                            type="text"
+                            value={sosRelation}
+                            onChange={(e) => setSosRelation(e.target.value)}
+                            placeholder="Family, Spouse, Friend"
+                            className="min-h-10 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-sm text-text-primary"
+                          />
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                           <label
                             htmlFor="auth-vehicle"
-                            className="mb-1.5 block text-xs font-semibold text-text-secondary"
+                            className="mb-1 block text-xs font-semibold text-text-secondary"
                           >
-                            Vehicle Info (Optional)
+                            Vehicle Number (Optional)
                           </label>
                           <input
                             id="auth-vehicle"
                             type="text"
                             value={vehicleInfo}
                             onChange={(e) => setVehicleInfo(e.target.value)}
-                            placeholder="GJ-05-AB-1234"
+                            placeholder="Registration number"
                             className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
                           />
                         </div>
                         <div>
                           <label
                             htmlFor="auth-blood"
-                            className="mb-1.5 block text-xs font-semibold text-text-secondary"
+                            className="mb-1 block text-xs font-semibold text-text-secondary"
                           >
                             Blood Group (Optional)
                           </label>
@@ -529,7 +671,7 @@ export default function HomePage() {
                             type="text"
                             value={bloodGroup}
                             onChange={(e) => setBloodGroup(e.target.value)}
-                            placeholder="O+"
+                            placeholder="e.g., B+"
                             className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
                           />
                         </div>
@@ -565,8 +707,8 @@ export default function HomePage() {
 
                   <p className="text-center text-xs text-text-muted">
                     {authMode === 'signup'
-                      ? 'New accounts open in Driver mode. Admins can assign Government or Emergency roles.'
-                      : 'Regular users and Admins sign in from this screen.'}
+                      ? 'New accounts open in Driver mode. Admins assign Authority or Emergency roles.'
+                      : 'Drivers, Authorities, Emergency Units, and Admin sign in here.'}
                   </p>
                 </form>
               </div>
@@ -604,9 +746,12 @@ export default function HomePage() {
               </ul>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 border-t border-separator pt-6 lg:col-span-7 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+            <div className="grid grid-cols-1 gap-3.5 border-t border-separator pt-6 lg:col-span-7 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
               {QUOTES.map((q) => (
-                <blockquote key={q.author} className="space-y-1">
+                <blockquote
+                  key={q.author}
+                  className="rounded-2xl border border-border-subtle bg-bg-sunken/70 p-4 space-y-1.5"
+                >
                   <p className="text-xs leading-relaxed text-text-secondary sm:text-sm">{q.text}</p>
                   <footer className="text-xs font-bold text-accent-text">{q.author}</footer>
                 </blockquote>

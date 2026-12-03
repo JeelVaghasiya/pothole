@@ -31,8 +31,8 @@ import AccidentSosDialog from './AccidentSosDialog';
 import { useDriverTelemetry } from '../hooks/useDriverTelemetry';
 import {
   createPothole,
-  DEFAULT_CONTACT,
   DEFAULT_SETTINGS,
+  EMPTY_CONTACT,
   fetchAccidents,
   fetchPotholes,
   fetchShieldLinks,
@@ -61,7 +61,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
   const [accidents, setAccidents] = useState([]);
   const [shieldLinks, setShieldLinks] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [contact, setContact] = useState(DEFAULT_CONTACT);
+  const [contact, setContact] = useState(EMPTY_CONTACT);
 
   const [mapTheme, setMapTheme] = useState('light');
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -83,7 +83,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
     location_sharing_enabled: session?.location_sharing_enabled ?? true,
     sms_permission_enabled: session?.sms_permission_enabled ?? true,
   });
-  const [contactForm, setContactForm] = useState(DEFAULT_CONTACT);
+  const [contactForm, setContactForm] = useState(EMPTY_CONTACT);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [reportForm, setReportForm] = useState({
@@ -115,7 +115,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
         fetchPotholes(),
         fetchAccidents(),
         getSystemSettings(),
-        getEmergencyContact(),
+        getEmergencyContact(session?.account_key),
         fetchShieldLinks(),
       ]);
       setPotholes(ph);
@@ -128,7 +128,19 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
     } catch (err) {
       pushToast({ type: 'error', title: 'Sync Error', message: err?.message });
     }
-  }, [pushToast]);
+  }, [pushToast, session?.account_key]);
+
+  useEffect(() => {
+    setProfileForm({
+      full_name: session?.full_name || '',
+      email: session?.email || '',
+      phone: session?.phone || '',
+      vehicle_info: session?.vehicle_info || '',
+      blood_group: session?.blood_group || '',
+      location_sharing_enabled: session?.location_sharing_enabled ?? true,
+      sms_permission_enabled: session?.sms_permission_enabled ?? true,
+    });
+  }, [session?.account_key, session?.full_name, session?.phone, session?.vehicle_info, session?.blood_group]);
 
   useEffect(() => {
     loadAll();
@@ -191,6 +203,8 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
 
   const handleDispatchSos = async (ctx) => {
     try {
+      const targetName = contact.primary_name?.trim() || 'Emergency Helpline';
+      const targetPhone = contact.primary_phone?.trim() || '112';
       const saved = await reportAccident({
         latitude: ctx.lat,
         longitude: ctx.lng,
@@ -198,17 +212,17 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
         speed_before_kmh: ctx.speedBeforeKmh,
         detection_source: ctx.detectionSource,
         status: 'active_sos',
-        emergency_contact_name: contact.primary_name,
-        emergency_contact_phone: contact.primary_phone,
+        emergency_contact_name: targetName,
+        emergency_contact_phone: targetPhone,
         emergency_contact_email: contact.primary_email || '',
-        driver_name: session?.full_name || contact.driver_name,
+        driver_name: session?.full_name || contact.driver_name || 'Driver',
         dispatch_notes: 'Triggered by RoadKavachIndia impact detection.',
       });
       await loadAll();
       pushToast({
         type: 'error',
         title: `SOS Dispatched (Code: ${saved.verification_code})`,
-        message: `Emergency contact ${contact.primary_name} and Emergency Services notified.`,
+        message: `${targetName} (${targetPhone}) and Emergency Services notified.`,
       });
       return saved;
     } catch (err) {
@@ -237,10 +251,13 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
     try {
       const updatedSession = await updateCurrentUserProfile(profileForm);
       onSessionUpdate?.(updatedSession);
-      const savedEc = await saveEmergencyContact({
-        ...contactForm,
-        driver_name: profileForm.full_name || contactForm.driver_name,
-      });
+      const savedEc = await saveEmergencyContact(
+        {
+          ...contactForm,
+          driver_name: profileForm.full_name || contactForm.driver_name,
+        },
+        session?.account_key
+      );
       setContact(savedEc);
       pushToast({
         type: 'success',
@@ -333,10 +350,10 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
       speed_before_kmh: 44,
       detection_source: 'simulation',
       status: 'active_sos',
-      emergency_contact_name: contact.primary_name,
-      emergency_contact_phone: contact.primary_phone,
-      driver_name: session?.full_name || 'Protected Driver',
-      dispatch_notes: 'Shield emergency test alert.',
+      emergency_contact_name: contact.primary_name?.trim() || 'Emergency Helpline',
+      emergency_contact_phone: contact.primary_phone?.trim() || '112',
+      driver_name: session?.full_name || 'Driver',
+      dispatch_notes: 'Shield emergency location alert.',
     });
     await loadAll();
     setShieldCodeInput(saved.verification_code);
@@ -829,6 +846,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                     required
                     value={contactForm.primary_name}
                     onChange={(e) => setContactForm((c) => ({ ...c, primary_name: e.target.value }))}
+                    placeholder="Family or trusted contact"
                     className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                   />
                 </div>
@@ -842,6 +860,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                     required
                     value={contactForm.primary_phone}
                     onChange={(e) => setContactForm((c) => ({ ...c, primary_phone: e.target.value }))}
+                    placeholder="+91 mobile number"
                     className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                   />
                 </div>
@@ -1087,7 +1106,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
             className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3.5 text-xs font-bold text-text-primary hover:bg-bg-sunken"
           >
             <ShieldAlert className="h-4 w-4 text-warning-text" aria-hidden="true" />
-            Generate Test Alert Code
+            Trigger SOS Alert Code
           </button>
         </div>
 

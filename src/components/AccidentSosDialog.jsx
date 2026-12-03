@@ -166,12 +166,14 @@ export default function AccidentSosDialog({
                   Primary Emergency Contact
                 </p>
                 <p className="mt-1 text-base font-bold text-text-inverse">
-                  {contact?.primary_name || 'Emergency Contact'}{' '}
+                  {contact?.primary_name?.trim() || 'Emergency Helpline (112)'}{' '}
                   <span className="text-xs font-normal text-text-inverse-muted">
                     ({contact?.primary_relation || 'ICE'})
                   </span>
                 </p>
-                <p className="font-mono text-sm text-accent-on-dark">{contact?.primary_phone || 'Not configured'}</p>
+                <p className="font-mono text-sm text-accent-on-dark">
+                  {contact?.primary_phone?.trim() || '112 (Save personal SOS number in Profile)'}
+                </p>
               </div>
               <Activity className="h-5 w-5 text-danger-border" aria-hidden="true" />
             </div>

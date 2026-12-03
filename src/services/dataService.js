@@ -4,7 +4,7 @@ import { offsetCoordinate } from '../lib/geo';
 const STORAGE_KEYS = {
   potholes: 'roadkavach_potholes_v2',
   accidents: 'roadkavach_accidents_v2',
-  contact: 'roadkavach_emergency_contact_v2',
+  contactsByUser: 'roadkavach_emergency_contacts_v3',
   settings: 'roadkavach_system_settings_v2',
   session: 'roadkavach_user_session_v3',
   users: 'roadkavach_users_v3',
@@ -24,10 +24,10 @@ export const DEFAULT_SETTINGS = {
   enable_voice_alerts: true,
 };
 
-export const DEFAULT_CONTACT = {
-  driver_name: 'Aarav Patel',
-  primary_name: 'Priya Patel',
-  primary_phone: '+91 98765 43210',
+export const EMPTY_CONTACT = {
+  driver_name: '',
+  primary_name: '',
+  primary_phone: '',
   primary_relation: 'Family',
   primary_email: '',
   secondary_name: '',
@@ -35,6 +35,8 @@ export const DEFAULT_CONTACT = {
   auto_sos_countdown_sec: 15,
   impact_threshold_g: 3.2,
 };
+
+export const DEFAULT_CONTACT = EMPTY_CONTACT;
 
 function createSeedPotholes(centerLat = DEFAULT_COORDS.lat, centerLng = DEFAULT_COORDS.lng) {
   const templates = [
@@ -211,6 +213,9 @@ export async function registerRegularUser({
   password,
   vehicle_info = '',
   blood_group = '',
+  sos_contact_name = '',
+  sos_contact_phone = '',
+  sos_relation = 'Family',
   location_sharing_enabled = true,
   sms_permission_enabled = true,
 }) {
@@ -225,13 +230,15 @@ export async function registerRegularUser({
     throw new Error('This email is reserved for the system administrator. Use Sign In instead.');
   }
 
+  const cleanPhone = (phone || '').trim();
+  const cleanName = (full_name || '').trim() || cleanEmail.split('@')[0];
   const passwordHash = await hashPassword(cleanEmail, password);
   const profileRow = {
     account_key: cleanEmail,
     role: 'driver', // Every new registration starts as a regular Driver login
-    full_name: (full_name || '').trim() || cleanEmail.split('@')[0],
+    full_name: cleanName,
     email: cleanEmail,
-    phone: (phone || '').trim() || '+91 98765 43210',
+    phone: cleanPhone,
     vehicle_info: (vehicle_info || '').trim(),
     blood_group: (blood_group || '').trim(),
     station_name: '',
@@ -239,6 +246,8 @@ export async function registerRegularUser({
     sms_permission_enabled: Boolean(sms_permission_enabled),
     password_hash: passwordHash,
   };
+
+  let createdSession = null;
 
   if (isSupabaseConfigured && supabase) {
     const { data: existing, error: checkErr } = await supabase
@@ -259,24 +268,36 @@ export async function registerRegularUser({
       .single();
 
     if (error) throw error;
-    const safeSession = { ...stripSensitive(data), signed_in_at: new Date().toISOString() };
-    writeLocal(STORAGE_KEYS.session, safeSession);
-    return safeSession;
+    createdSession = { ...stripSensitive(data), signed_in_at: new Date().toISOString() };
+  } else {
+    const localUsers = readLocal(STORAGE_KEYS.users, []);
+    if (localUsers.some((u) => u.account_key === cleanEmail)) {
+      throw new Error('An account with this email already exists. Please sign in.');
+    }
+    const created = {
+      id: `usr-${Date.now()}`,
+      ...profileRow,
+      created_at: new Date().toISOString(),
+    };
+    writeLocal(STORAGE_KEYS.users, [created, ...localUsers]);
+    createdSession = { ...stripSensitive(created), signed_in_at: new Date().toISOString() };
   }
 
-  const localUsers = readLocal(STORAGE_KEYS.users, []);
-  if (localUsers.some((u) => u.account_key === cleanEmail)) {
-    throw new Error('An account with this email already exists. Please sign in.');
+  // Persist the user's real SOS emergency contact scoped to their account (never shared test defaults)
+  if ((sos_contact_name || '').trim() || (sos_contact_phone || '').trim()) {
+    await saveEmergencyContact(
+      {
+        driver_name: cleanName,
+        primary_name: (sos_contact_name || '').trim(),
+        primary_phone: (sos_contact_phone || '').trim(),
+        primary_relation: (sos_relation || '').trim() || 'Family',
+      },
+      cleanEmail
+    ).catch(() => {});
   }
-  const created = {
-    id: `usr-${Date.now()}`,
-    ...profileRow,
-    created_at: new Date().toISOString(),
-  };
-  writeLocal(STORAGE_KEYS.users, [created, ...localUsers]);
-  const safeSession = { ...stripSensitive(created), signed_in_at: new Date().toISOString() };
-  writeLocal(STORAGE_KEYS.session, safeSession);
-  return safeSession;
+
+  writeLocal(STORAGE_KEYS.session, createdSession);
+  return createdSession;
 }
 
 export async function loginUnified({ email, password }) {
@@ -297,7 +318,7 @@ export async function loginUnified({ email, password }) {
       is_super_admin: true,
       full_name: 'Government Admin',
       email: ADMIN_EMAIL,
-      phone: '+91 1800 11 2026',
+      phone: '',
       location_sharing_enabled: true,
       sms_permission_enabled: true,
       signed_in_at: new Date().toISOString(),
@@ -764,19 +785,28 @@ export async function saveShieldLink(link) {
 
 // ---------------- EMERGENCY CONTACT API ----------------
 
-export async function getEmergencyContact() {
-  const local = readLocal(STORAGE_KEYS.contact, DEFAULT_CONTACT);
+function contactOwnerKey(accountKey = null) {
+  const clean = (accountKey || getSavedUserSession()?.account_key || '').trim().toLowerCase();
+  return clean ? `user:${clean}` : getOrCreateDeviceId();
+}
+
+export async function getEmergencyContact(accountKey = null) {
+  const ownerKey = contactOwnerKey(accountKey);
+  const allLocal = readLocal(STORAGE_KEYS.contactsByUser, {});
+  const local = allLocal[ownerKey]
+    ? { ...EMPTY_CONTACT, ...allLocal[ownerKey] }
+    : { ...EMPTY_CONTACT };
+
   if (isSupabaseConfigured && supabase) {
     try {
-      const deviceId = getOrCreateDeviceId();
       const { data } = await supabase
         .from('emergency_contacts')
         .select('*')
-        .eq('device_id', deviceId)
+        .eq('device_id', ownerKey)
         .maybeSingle();
       if (data) {
-        writeLocal(STORAGE_KEYS.contact, data);
-        return data;
+        writeLocal(STORAGE_KEYS.contactsByUser, { ...allLocal, [ownerKey]: data });
+        return { ...EMPTY_CONTACT, ...data };
       }
     } catch {
       return local;
@@ -785,19 +815,20 @@ export async function getEmergencyContact() {
   return local;
 }
 
-export async function saveEmergencyContact(contact) {
-  const merged = { ...DEFAULT_CONTACT, ...contact };
-  writeLocal(STORAGE_KEYS.contact, merged);
+export async function saveEmergencyContact(contact, accountKey = null) {
+  const ownerKey = contactOwnerKey(accountKey);
+  const merged = { ...EMPTY_CONTACT, ...contact };
+  const allLocal = readLocal(STORAGE_KEYS.contactsByUser, {});
+  writeLocal(STORAGE_KEYS.contactsByUser, { ...allLocal, [ownerKey]: merged });
 
-  if (isSupabaseConfigured && supabase) {
-    const deviceId = getOrCreateDeviceId();
+  if (isSupabaseConfigured && supabase && (merged.primary_name || merged.primary_phone)) {
     const { error } = await supabase.from('emergency_contacts').upsert(
       {
-        device_id: deviceId,
-        driver_name: merged.driver_name,
-        primary_name: merged.primary_name,
-        primary_phone: merged.primary_phone,
-        primary_relation: merged.primary_relation,
+        device_id: ownerKey,
+        driver_name: merged.driver_name || 'Driver',
+        primary_name: merged.primary_name || 'Emergency Contact',
+        primary_phone: merged.primary_phone || '112',
+        primary_relation: merged.primary_relation || 'Family',
         primary_email: merged.primary_email || '',
         secondary_name: merged.secondary_name || '',
         secondary_phone: merged.secondary_phone || '',

@@ -149,10 +149,10 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
       speed_before_kmh: 54,
       detection_source: 'simulation',
       status: 'active_sos',
-      emergency_contact_name: 'Priya Patel',
-      emergency_contact_phone: '+91 98765 43210',
-      driver_name: 'Demo Driver (Ashram Rd)',
-      dispatch_notes: 'Simulated collision SOS for Emergency Services verification.',
+      emergency_contact_name: session?.full_name || 'EMS Control Room',
+      emergency_contact_phone: session?.phone || '112',
+      driver_name: `${session?.station_name || 'EMS Station'} Dispatch Drill`,
+      dispatch_notes: 'Emergency Services dispatch drill.',
     });
     await loadData();
     pushToast({
@@ -186,7 +186,7 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
             className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-bold text-text-primary hover:bg-bg-sunken"
           >
             <Siren className="h-3.5 w-3.5 text-danger-text" aria-hidden="true" />
-            Test SOS
+            Dispatch Drill
           </button>
           <button
             type="button"

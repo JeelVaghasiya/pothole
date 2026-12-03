@@ -87,12 +87,14 @@ async function runE2E() {
     assert.equal(homeOverflow, false, 'Homepage overflows horizontally on 375x667 portrait');
     await page.setViewportSize({ width: 1280, height: 840 });
 
-    console.log('2. Creating regular user account -> automatic Driver Dashboard...');
+    console.log('2. Creating regular user account with real phone & SOS contact -> Driver Dashboard...');
     await page.getByRole('tab', { name: /Create Account/i }).click();
-    await page.fill('#auth-fullname', 'Aarav Driver');
+    await page.fill('#auth-fullname', 'Karan Solanki');
+    await page.fill('#auth-phone', '+91 9825011223');
     await page.fill('#auth-email', testUserEmail);
     await page.fill('#auth-password', testUserPass);
-    await page.fill('#auth-phone', '+91 9811112222');
+    await page.fill('#auth-sos-name', 'Meera Solanki');
+    await page.fill('#auth-sos-phone', '+91 9825099887');
     await page.locator('form button[type="submit"]').click();
 
     await page.waitForSelector('text=Within 100m Range', { timeout: 12000 });
@@ -124,22 +126,28 @@ async function runE2E() {
     assert(portraitCheck.gapPx >= 120, `Expected >=120px open map gap on 375x667 portrait, got ${portraitCheck.gapPx}px`);
     await page.setViewportSize({ width: 1280, height: 840 });
 
-    // Trigger Crash SOS & capture generated 4-digit PIN
+    // Trigger Crash SOS & verify REAL SOS contact is shown (not test placeholder data)
     await page.getByRole('button', { name: /Test Crash/i }).click();
     await page.waitForSelector('#sos-dialog-title', { timeout: 5000 });
+    const sosDialogText = await page.locator('dialog').textContent();
+    assert(sosDialogText.includes('Meera Solanki'), 'SOS dialog did not display user real SOS contact name');
+    assert(sosDialogText.includes('+91 9825099887'), 'SOS dialog did not display user real SOS contact number');
+    assert(!sosDialogText.includes('Priya Patel'), 'SOS dialog leaked hardcoded test contact');
     await page.getByRole('button', { name: /Send Emergency Alert Now/i }).click();
     await page.waitForSelector('text=Shield / EMS Verification Code:', { timeout: 8000 });
     capturedPin = (await page.locator('dialog span.font-mono.text-lg').textContent()).trim();
     assert(/^\d{4}$/.test(capturedPin), `Expected 4-digit PIN code, got "${capturedPin}"`);
     await page.getByRole('button', { name: /Return to Map/i }).click();
-    console.log(`   ✓ Driver Navigation, Satellite view & SOS PIN (${capturedPin}) verified`);
+    console.log(`   ✓ Driver Navigation, Satellite view & real SOS contact (${capturedPin}) verified`);
 
-    // Hamburger Menu -> Profile
+    // Hamburger Menu -> Profile (verify persisted real phone & SOS details)
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
     await page.waitForSelector('aside[aria-label="Hamburger menu"]', { timeout: 5000 });
     await page.locator('aside').getByRole('button', { name: /^Profile$/i }).click();
     await page.waitForSelector('text=Driver Profile & Permissions', { timeout: 5000 });
-    await page.fill('#pec-name', 'Priya Patel');
+    assert.equal(await page.inputValue('#prof-phone'), '+91 9825011223', 'Profile mobile number mismatch');
+    assert.equal(await page.inputValue('#pec-name'), 'Meera Solanki', 'Profile SOS contact name mismatch');
+    assert.equal(await page.inputValue('#pec-phone'), '+91 9825099887', 'Profile SOS phone mismatch');
     await page.getByRole('button', { name: /Save Driver Profile & Emergency Contacts/i }).click();
     await page.waitForSelector('text=Profile & Emergency Contacts Saved', { timeout: 5000 });
 
@@ -260,7 +268,8 @@ async function runE2E() {
   } finally {
     await browser.close();
     if (supabase) {
-      await supabase.from('accident_events').delete().eq('driver_email', testUserEmail);
+      await supabase.from('accident_events').delete().in('driver_name', ['Aarav Driver', 'Karan Solanki']);
+      await supabase.from('emergency_contacts').delete().eq('device_id', `user:${testUserEmail}`);
       await supabase.from('user_profiles').delete().eq('email', testUserEmail);
       await supabase.from('potholes').delete().eq('title', 'E2E Citizen Complaint Pothole');
     }
