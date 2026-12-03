@@ -20,7 +20,6 @@ import {
   Search,
   Settings,
   Shield,
-  Sparkles,
   Table2,
   Trash2,
   Users,
@@ -45,7 +44,6 @@ import {
   getSystemSettings,
   loginUnified,
   saveSystemSettings,
-  seedPotholesAroundLocation,
   subscribeToAccidents,
   subscribeToPotholes,
   subscribeToUserProfiles,
@@ -105,7 +103,6 @@ export default function AdminPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
   const [pinDropMode, setPinDropMode] = useState(true);
-  const [adminMapTheme, setAdminMapTheme] = useState('light');
   const [draftPin, setDraftPin] = useState({ lat: DEFAULT_COORDS.lat, lng: DEFAULT_COORDS.lng });
   const [flyToTarget, setFlyToTarget] = useState(null);
   const [selectedPotholeId, setSelectedPotholeId] = useState(null);
@@ -413,20 +410,6 @@ export default function AdminPage() {
     }
   };
 
-  const handleSeedHere = async () => {
-    try {
-      await seedPotholesAroundLocation(draftPin.lat, draftPin.lng);
-      await refreshAll();
-      pushToast({
-        type: 'success',
-        title: 'Demo Hazards Seeded',
-        message: 'Added 5 potholes around the current pin.',
-      });
-    } catch (err) {
-      pushToast({ type: 'error', title: 'Seed Failed', message: err?.message });
-    }
-  };
-
   const handleExport = (format) => {
     let content = '';
     let mime = 'application/json';
@@ -596,11 +579,6 @@ export default function AdminPage() {
                   placeholder="Enter admin passcode"
                   className="min-h-12 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2 text-base text-text-primary"
                 />
-                {!isSupabaseConfigured && (
-                  <p className="mt-1.5 text-xs text-text-muted">
-                    Sandbox passcode: <code className="font-mono text-accent-text">{FALLBACK_PASSCODE}</code>
-                  </p>
-                )}
               </div>
             )}
 
@@ -671,7 +649,7 @@ export default function AdminPage() {
                   }`}
                 >
                   <Database className="h-3 w-3" aria-hidden="true" />
-                  {isSupabaseConfigured ? 'Supabase Live' : 'Local Sandbox'}
+                  {isSupabaseConfigured ? 'Connected' : 'Offline Mode'}
                 </span>
               </div>
             </div>
@@ -808,27 +786,6 @@ export default function AdminPage() {
                   <span>{pinDropMode ? 'Click map to place pothole pin' : 'Map pan mode'}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center rounded-xl border border-border-default bg-bg-sunken p-0.5">
-                    {[
-                      { id: 'light', label: 'Map' },
-                      { id: 'satellite', label: 'Satellite' },
-                      { id: 'dark', label: 'Night' },
-                    ].map((layer) => (
-                      <button
-                        key={layer.id}
-                        type="button"
-                        onClick={() => setAdminMapTheme(layer.id)}
-                        aria-pressed={adminMapTheme === layer.id}
-                        className={`min-h-9 cursor-pointer rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-                          adminMapTheme === layer.id
-                            ? 'bg-bg-surface text-accent-text shadow-sm'
-                            : 'text-text-secondary hover:text-text-primary'
-                        }`}
-                      >
-                        {layer.label}
-                      </button>
-                    ))}
-                  </div>
                   <button
                     type="button"
                     onClick={() => setPinDropMode((v) => !v)}
@@ -849,14 +806,6 @@ export default function AdminPage() {
                     <LocateFixed className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
                     My GPS
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleSeedHere}
-                    className="flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
-                    Seed 5 Here
-                  </button>
                 </div>
               </div>
 
@@ -864,7 +813,6 @@ export default function AdminPage() {
                 <LeafletMap
                   center={[draftPin.lat, draftPin.lng]}
                   zoom={15}
-                  mapTheme={adminMapTheme}
                   potholes={potholes}
                   accidentMarkers={accidents}
                   selectedPotholeId={selectedPotholeId}
@@ -1328,9 +1276,7 @@ export default function AdminPage() {
                       </div>
 
                       <p className="text-xs text-text-secondary">
-                        Impact: <strong className="text-danger-text">{acc.impact_g_force}G</strong> · Pre-impact
-                        speed: <strong>{acc.speed_before_kmh} km/h</strong> · Source:{' '}
-                        <span className="uppercase">{acc.detection_source}</span>
+                        Pre-impact speed: <strong>{acc.speed_before_kmh} km/h</strong>
                       </p>
 
                       <p className="text-xs text-text-secondary">
@@ -1493,7 +1439,7 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3">
                   <div>
                     <label htmlFor="cfg-spd" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Default Speed Advisory (km/h)
@@ -1506,23 +1452,6 @@ export default function AdminPage() {
                       value={settings.default_speed_limit_kmh}
                       onChange={(e) =>
                         setSettings((s) => ({ ...s, default_speed_limit_kmh: Number(e.target.value) }))
-                      }
-                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="cfg-g" className="mb-1 block text-xs font-semibold text-text-secondary">
-                      Global Crash Threshold (G)
-                    </label>
-                    <input
-                      id="cfg-g"
-                      type="number"
-                      step="0.1"
-                      min={2.0}
-                      max={6.0}
-                      value={settings.accident_g_threshold}
-                      onChange={(e) =>
-                        setSettings((s) => ({ ...s, accident_g_threshold: Number(e.target.value) }))
                       }
                       className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                     />

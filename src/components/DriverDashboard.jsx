@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
@@ -8,25 +7,16 @@ import {
   Compass,
   CornerUpRight,
   Crosshair,
-  Flag,
   Gauge,
-  Globe,
   KeyRound,
   LocateFixed,
-  Map as MapIcon,
-  Moon,
-  Mountain,
   Plus,
-  Play,
-  Radar,
   Save,
   Send,
   Shield,
-  ShieldAlert,
   ShieldCheck,
   Siren,
   Smartphone,
-  Square,
   UserCircle,
   Volume2,
   VolumeX,
@@ -63,8 +53,6 @@ import {
 import {
   evaluateHazardsAhead,
   formatDistance,
-  haversineDistanceMeters,
-  offsetCoordinate,
   SEVERITY_META,
   STATUS_META,
 } from '../lib/geo';
@@ -77,7 +65,6 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [contact, setContact] = useState(EMPTY_CONTACT);
 
-  const [mapTheme, setMapTheme] = useState('light');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [selectedPothole, setSelectedPothole] = useState(null);
   const [flyToTarget, setFlyToTarget] = useState(null);
@@ -218,7 +205,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
     });
   }, [telemetry.location, potholes, settings]);
 
-  const { within100m, surroundingCount, primaryHazard, shouldReduceSpeed } = hazardEval;
+  const { primaryHazard, shouldReduceSpeed } = hazardEval;
 
   useEffect(() => {
     if (activeSection !== 'radar' || !primaryHazard || !soundEnabled || sosDialogOpen) return;
@@ -276,13 +263,6 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
       if (route) {
         const hazards = findHazardsAlongRoute(route.coords, potholes, 65);
         setActiveRoute({ ...route, hazards, fitKey: Date.now() });
-        pushToast({
-          type: hazards.length > 0 ? 'warning' : 'success',
-          title: `Route: ${destObj.label || 'Destination'}`,
-          message: `${formatDistance(route.distanceM)} · ${formatDuration(route.durationSec)}${
-            hazards.length > 0 ? ` · ${hazards.length} hazard(s) on route` : ''
-          }`,
-        });
       }
     } finally {
       setRoutingBusy(false);
@@ -466,36 +446,6 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
     }
   };
 
-  const handleCreateShieldTestIncident = async () => {
-    try {
-      const saved = await reportAccident({
-        latitude: Number(coordLookup.lat) || telemetry.location.lat,
-        longitude: Number(coordLookup.lng) || telemetry.location.lng,
-        impact_g_force: 4.1,
-        speed_before_kmh: 44,
-        detection_source: 'simulation',
-        status: 'active_sos',
-        emergency_contact_name: contact.primary_name?.trim() || 'Emergency Helpline',
-        emergency_contact_phone: contact.primary_phone?.trim() || '112',
-        driver_name: session?.full_name || 'Driver',
-        dispatch_notes: 'Shield emergency location alert.',
-      });
-      await loadAll();
-      setShieldCodeInput(saved.verification_code);
-      pushToast({
-        type: 'warning',
-        title: `Alert Code Sent: ${saved.verification_code}`,
-        message: 'Enter this code below to unlock & share location with Emergency Services.',
-      });
-    } catch (err) {
-      pushToast({ type: 'error', title: 'Alert Error', message: err?.message });
-    }
-  };
-
-  const distanceToDestination = destination
-    ? haversineDistanceMeters(telemetry.location.lat, telemetry.location.lng, destination.lat, destination.lng)
-    : null;
-
   const myComplaints = useMemo(
     () => potholes.filter((p) => p.source_type === 'driver_complaint'),
     [potholes]
@@ -506,14 +456,13 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
     [accidents]
   );
 
-  // ==================== VIEW 1: NAVIGATION & RADAR ====================
+  // ==================== VIEW 1: GOOGLE MAPS-STYLE NAVIGATION ====================
   if (activeSection === 'radar') {
     return (
-      <div className="relative h-[calc(100dvh-60px)] w-full overflow-hidden">
+      <div className="relative h-[100dvh] w-full overflow-hidden">
         <LeafletMap
           center={[telemetry.location.lat, telemetry.location.lng]}
           zoom={16}
-          mapTheme={mapTheme}
           potholes={potholes}
           userLocation={telemetry.location}
           followUser={telemetry.followUser}
@@ -533,18 +482,18 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
           flyToTarget={flyToTarget}
         />
 
-        {/* Top Floating Google Maps-Style Search, Radar Counter & Route Controls */}
+        {/* Top Floating Google Maps Search Bar (sits cleanly beside the floating Hamburger menu button) */}
         <div
           data-hud-top
-          className="pointer-events-none fixed top-[68px] right-2.5 left-2.5 z-20 flex flex-col gap-1.5 sm:top-20 sm:right-4 sm:left-4 sm:gap-2"
+          className="pointer-events-none fixed top-3.5 right-3.5 left-17 z-20 flex flex-col gap-2 sm:left-20 sm:max-w-lg"
         >
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-1.5 lg:flex-row lg:items-center lg:justify-between">
-            {/* Place Search Bar */}
-            <div className="pointer-events-auto w-full lg:max-w-md">
+          <div className="pointer-events-auto flex w-full items-center gap-2">
+            <div className="min-w-0 flex-1">
               <PlaceSearchBox
                 compact={true}
                 userCoords={telemetry.location}
                 potholes={potholes}
+                placeholder="Search destination or place..."
                 selectedLabel={destination?.label || ''}
                 onSelectPlace={(place) =>
                   planRouteToDestination({
@@ -557,112 +506,43 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-1.5 lg:justify-end">
-              {/* Neutral HUD Telemetry Counter */}
-              <div className="glass-panel pointer-events-auto flex items-center gap-2 rounded-2xl px-2.5 py-1.5 sm:gap-3 sm:px-3.5 sm:py-2">
-                <div className="flex items-center gap-1.5">
-                  <Radar className="h-3.5 w-3.5 text-accent-text sm:h-4 sm:w-4" aria-hidden="true" />
-                  <div>
-                    <p className="text-[8px] font-bold uppercase tracking-wider text-text-muted sm:text-[10px]">
-                      Within 100m Range
-                    </p>
-                    <p className="font-mono text-[11px] font-extrabold text-danger-text sm:text-xs">
-                      {within100m.length} pothole{within100m.length === 1 ? '' : 's'}
-                    </p>
-                  </div>
-                </div>
-                <div className="h-5 w-px bg-separator sm:h-6" />
-                <div>
-                  <p className="text-[8px] font-bold uppercase tracking-wider text-text-muted sm:text-[10px]">
-                    Surrounding Area
-                  </p>
-                  <p className="font-mono text-[11px] font-extrabold text-text-primary sm:text-xs">
-                    {surroundingCount} detected
-                  </p>
-                </div>
-              </div>
-
-              {/* Layer & Tap-Destination Controls */}
-              <div className="glass-panel pointer-events-auto flex items-center gap-1 rounded-2xl p-1">
-                <button
-                  type="button"
-                  onClick={() => setPickDestinationMode((v) => !v)}
-                  aria-pressed={pickDestinationMode}
-                  aria-label="Tap map to select destination"
-                  className={`flex h-8 cursor-pointer items-center gap-1 rounded-xl px-2 text-[11px] font-semibold transition-colors sm:h-9 sm:px-2.5 sm:text-xs ${
-                    pickDestinationMode
-                      ? 'bg-accent-solid text-text-on-accent'
-                      : 'text-text-primary hover:bg-bg-sunken'
-                  }`}
-                >
-                  <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">{pickDestinationMode ? 'Tap Map...' : 'Pin Dest'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSoundEnabled((v) => !v)}
-                  aria-pressed={soundEnabled}
-                  aria-label={soundEnabled ? 'Mute voice alerts' : 'Enable voice alerts'}
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl text-text-primary hover:bg-bg-sunken sm:h-9 sm:w-9"
-                >
-                  {soundEnabled ? (
-                    <Volume2 className="h-4 w-4 text-accent-text" aria-hidden="true" />
-                  ) : (
-                    <VolumeX className="h-4 w-4 text-text-muted" aria-hidden="true" />
-                  )}
-                </button>
-
-                <div role="group" aria-label="Map layer" className="flex items-center rounded-xl bg-bg-sunken p-0.5">
-                  {[
-                    { id: 'light', label: 'Map', Icon: MapIcon },
-                    { id: 'satellite', label: 'Satellite', Icon: Globe },
-                    { id: 'terrain', label: 'Terrain', Icon: Mountain },
-                    { id: 'dark', label: 'Night', Icon: Moon },
-                  ].map(({ id, label, Icon }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setMapTheme(id)}
-                      aria-pressed={mapTheme === id}
-                      aria-label={`Switch to ${label} view`}
-                      className={`flex h-7 cursor-pointer items-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold sm:h-8 sm:px-2 sm:text-xs ${
-                        mapTheme === id
-                          ? 'bg-bg-surface text-accent-text shadow-sm'
-                          : 'text-text-secondary hover:text-text-primary'
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="hidden md:inline">{label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((v) => !v)}
+              aria-pressed={soundEnabled}
+              aria-label={soundEnabled ? 'Mute voice alerts' : 'Enable voice alerts'}
+              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-bg-surface/96 text-text-primary shadow-lg backdrop-blur-md hover:bg-bg-sunken"
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-4.5 w-4.5 text-accent-text" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-4.5 w-4.5 text-text-muted" aria-hidden="true" />
+              )}
+            </button>
           </div>
 
-          {/* Turn-by-Turn Navigation Bar when Route is Active */}
+          {/* Turn-by-Turn Google Maps Route Card (only shown when a destination route is active) */}
           {(activeRoute || routingBusy) && destination && (
-            <div className="pointer-events-auto mx-auto w-full max-w-2xl rounded-2xl border border-border-dark-subtle bg-bg-dark px-3.5 py-2.5 text-text-inverse shadow-xl">
-              <div className="flex items-center justify-between gap-2">
+            <div className="pointer-events-auto w-full rounded-2xl border border-border-dark-subtle bg-bg-dark/96 px-4 py-3 text-text-inverse shadow-xl backdrop-blur-md">
+              <div className="flex items-center justify-between gap-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-solid text-text-on-accent">
-                    <CornerUpRight className="h-4 w-4" aria-hidden="true" />
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-solid text-text-on-accent">
+                    <CornerUpRight className="h-4.5 w-4.5" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold sm:text-sm">
                       {routingBusy
-                        ? 'Calculating street route...'
-                        : activeRoute?.steps?.[0]?.instruction || `Route to ${destination.label}`}
+                        ? 'Finding road route...'
+                        : activeRoute?.steps?.[0]?.instruction || `Navigate to ${destination.label}`}
                     </p>
                     {activeRoute && (
-                      <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-inverse-muted">
+                      <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-text-inverse-muted">
                         <span className="font-mono font-bold text-accent-on-dark">
-                          {formatDuration(activeRoute.durationSec)} ({formatDistance(activeRoute.distanceM)})
+                          {formatDuration(activeRoute.durationSec)} · {formatDistance(activeRoute.distanceM)}
                         </span>
                         {activeRoute.hazards?.length > 0 && (
-                          <span className="rounded-full bg-danger-solid px-1.5 py-0.2 text-[10px] font-bold text-text-on-danger">
-                            {activeRoute.hazards.length} hazard{activeRoute.hazards.length === 1 ? '' : 's'} on route
+                          <span className="rounded-full bg-danger-solid px-2 py-0.5 text-[10px] font-bold text-text-on-danger">
+                            {activeRoute.hazards.length} hazard{activeRoute.hazards.length === 1 ? '' : 's'} ahead
                           </span>
                         )}
                       </p>
@@ -670,13 +550,13 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1.5">
                   {activeRoute?.steps?.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setStepsOpen((v) => !v)}
                       aria-expanded={stepsOpen}
-                      className="flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-border-dark bg-bg-dark-raised px-2 text-[11px] font-semibold text-text-inverse hover:bg-accent-solid"
+                      className="flex h-8 cursor-pointer items-center gap-1 rounded-full border border-border-dark bg-bg-dark-raised px-2.5 text-xs font-semibold text-text-inverse hover:bg-accent-solid"
                     >
                       <span>Steps</span>
                       {stepsOpen ? (
@@ -690,7 +570,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                     type="button"
                     onClick={clearDestinationAndRoute}
                     aria-label="Clear selected destination"
-                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-border-dark bg-bg-dark-raised text-text-inverse-muted hover:text-text-inverse"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border-dark bg-bg-dark-raised text-text-inverse-muted hover:text-text-inverse"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -698,7 +578,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
               </div>
 
               {stepsOpen && activeRoute?.steps?.length > 0 && (
-                <ol className="mt-2 max-h-36 space-y-1.5 overflow-y-auto border-t border-border-dark-subtle pt-2 text-xs">
+                <ol className="mt-2.5 max-h-40 space-y-1.5 overflow-y-auto border-t border-border-dark-subtle pt-2.5 text-xs">
                   {activeRoute.steps.map((st, idx) => (
                     <li
                       key={`${st.instruction}-${idx}`}
@@ -716,267 +596,153 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
               )}
             </div>
           )}
+        </div>
 
-          {/* Hazard Alert Banner (Measured WCAG AA semantic status tokens) */}
+        {/* Floating Google Maps Right-Side Action Buttons (Tap Map Pin & GPS Recenter) */}
+        <div className="pointer-events-none fixed right-3.5 bottom-24 z-20 flex flex-col items-end gap-2.5 sm:right-6">
+          {telemetry.motionPermission === 'prompt-required' && (
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await telemetry.requestMotionPermission();
+                pushToast({
+                  type: ok ? 'success' : 'warning',
+                  title: ok ? 'Shake SOS Ready' : 'Permission Needed',
+                  message: ok
+                    ? 'Brisk phone shake alerts your emergency contact.'
+                    : 'Allow Motion access in browser settings.',
+                });
+              }}
+              className="pointer-events-auto flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-warning-border bg-bg-surface/96 px-3.5 text-xs font-bold text-warning-text shadow-lg backdrop-blur-md"
+            >
+              <Smartphone className="h-4 w-4" aria-hidden="true" />
+              <span>Enable Shake SOS</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setPickDestinationMode((v) => !v)}
+            aria-pressed={pickDestinationMode}
+            aria-label="Tap map to select destination"
+            title={pickDestinationMode ? 'Tap anywhere on map for directions' : 'Tap map to set destination'}
+            className={`pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-transform hover:scale-105 ${
+              pickDestinationMode
+                ? 'border-accent-solid bg-accent-solid text-text-on-accent'
+                : 'border-border-default bg-bg-surface/96 text-text-primary hover:bg-bg-sunken'
+            }`}
+          >
+            <Crosshair className="h-5 w-5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await telemetry.recenterToGps();
+              setFlyToTarget({
+                lat: res.lat,
+                lng: res.lng,
+                zoom: 16,
+                ts: Date.now(),
+              });
+              if (!res.ok && res.error) {
+                pushToast({
+                  type: 'warning',
+                  title: 'GPS Unavailable',
+                  message: res.error,
+                });
+              }
+            }}
+            aria-label="Recenter map to GPS"
+            title="Center on my location"
+            className="pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border-default bg-bg-surface/96 text-text-primary shadow-lg backdrop-blur-md transition-transform hover:scale-105 hover:bg-bg-sunken"
+          >
+            {telemetry.followUser ? (
+              <LocateFixed className="h-5 w-5 text-accent-text" aria-hidden="true" />
+            ) : (
+              <Compass className="h-5 w-5 text-text-secondary" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        {/* Bottom Compact Dock — Hazard Advisory Pill (only when hazard ahead) + Spacious Speed & SOS Bar */}
+        <div
+          data-hud-bottom
+          className="pointer-events-none fixed right-3.5 bottom-4 left-3.5 z-20 flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)]"
+        >
           {primaryHazard && (
             <div
               role="alert"
-              className={`pointer-events-auto mx-auto w-full max-w-2xl rounded-2xl border px-3 py-2.5 shadow-xl sm:px-4 sm:py-3 ${
+              className={`pointer-events-auto flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 shadow-xl ${
                 shouldReduceSpeed
                   ? 'border-danger-solid bg-danger-solid text-text-on-danger'
-                  : 'border-warning-border bg-warning-subtle text-warning-text'
+                  : 'border-warning-border bg-bg-surface/96 text-text-primary backdrop-blur-md'
               }`}
             >
-              <div className="flex items-center justify-between gap-2.5">
-                <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-                  <AlertTriangle className="h-5 w-5 shrink-0 sm:h-6 sm:w-6" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider sm:text-xs">
-                        {shouldReduceSpeed ? 'REDUCE SPEED NOW' : 'POTHOLE WARNING'}
-                      </span>
-                      <span
-                        className={`font-mono rounded-full px-2 py-0.5 text-[11px] font-bold sm:text-xs ${
-                          shouldReduceSpeed
-                            ? 'bg-bg-dark-sunken/30 text-text-on-danger'
-                            : 'bg-warning-solid text-text-on-warning'
-                        }`}
-                      >
-                        {formatDistance(primaryHazard.distanceM)}
-                      </span>
-                      {primaryHazard.distanceM <= 100 && (
-                        <span className="rounded-full bg-bg-surface px-1.5 py-0.5 text-[9px] font-extrabold text-danger-text sm:text-[10px]">
-                          INSIDE 100M
-                        </span>
-                      )}
-                    </div>
-                    <p className="truncate text-xs font-bold sm:text-sm">{primaryHazard.title}</p>
-                    <p className="truncate text-[11px] opacity-90 sm:text-xs">{primaryHazard.road_name}</p>
-                  </div>
-                </div>
-
-                <div
-                  className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1 sm:gap-2 sm:px-3 sm:py-1.5 ${
-                    shouldReduceSpeed
-                      ? 'bg-bg-dark-sunken/30 text-text-on-danger'
-                      : 'bg-bg-surface text-text-primary border border-warning-border'
-                  }`}
-                >
-                  <div className="text-center">
-                    <p className="text-[9px] uppercase opacity-75 sm:text-[10px]">Speed</p>
-                    <p className="font-mono text-sm font-extrabold sm:text-base">{Math.round(telemetry.location.speedKmh)}</p>
-                  </div>
-                  <span className="text-xs">→</span>
-                  <div className="text-center">
-                    <p className="text-[9px] uppercase opacity-75 sm:text-[10px]">Max</p>
-                    <p className="font-mono text-sm font-extrabold sm:text-base">
-                      {primaryHazard.recommendedSpeed}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Bottom Driver Navigation & SOS Dock (One Primary Accent + One Danger SOS; peers neutral) */}
-        <div
-          data-hud-bottom
-          className="pointer-events-none fixed right-2.5 bottom-2.5 left-2.5 z-20 pb-[env(safe-area-inset-bottom)] sm:right-4 sm:bottom-4 sm:left-4"
-        >
-          <div className="glass-panel pointer-events-auto mx-auto flex w-full max-w-6xl flex-col gap-2.5 rounded-2xl p-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:rounded-3xl sm:px-5 sm:py-3">
-            <div className="flex items-center justify-between gap-3 sm:justify-start sm:gap-4">
-              <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-bg-dark text-text-inverse sm:h-11 sm:w-11 sm:rounded-2xl">
-                  <Gauge className="h-4 w-4 text-accent-on-dark sm:h-5 sm:w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <p className="text-[9px] font-bold uppercase text-text-muted sm:text-[10px]">Speed</p>
-                  <p className="font-mono text-base font-extrabold leading-none text-text-primary sm:text-xl">
-                    {Math.round(telemetry.location.speedKmh)}{' '}
-                    <span className="text-[10px] font-normal text-text-secondary sm:text-xs">km/h</span>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <AlertTriangle
+                  className={`h-5 w-5 shrink-0 ${shouldReduceSpeed ? 'text-text-on-danger' : 'text-warning-text'}`}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-extrabold">
+                    {primaryHazard.title} · {formatDistance(primaryHazard.distanceM)}
+                  </p>
+                  <p className="truncate text-[11px] opacity-85">
+                    {shouldReduceSpeed
+                      ? `Slow down to ${primaryHazard.recommendedSpeed} km/h`
+                      : primaryHazard.road_name}
                   </p>
                 </div>
               </div>
+              <span
+                className={`font-mono shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${
+                  shouldReduceSpeed
+                    ? 'bg-bg-dark-sunken/30 text-text-on-danger'
+                    : 'bg-warning-subtle text-warning-text'
+                }`}
+              >
+                Max {primaryHazard.recommendedSpeed}
+              </span>
+            </div>
+          )}
 
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5">
-                  <Activity className="h-4 w-4 text-success-text" aria-hidden="true" />
-                  <div>
-                    <p className="text-[9px] font-bold uppercase text-text-muted sm:text-[10px]">Crash / Shake</p>
-                    <p className="font-mono text-[11px] font-bold text-text-primary sm:text-xs">
-                      {telemetry.currentGForce}G
-                    </p>
-                  </div>
-                </div>
-
-                {telemetry.motionPermission === 'prompt-required' ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await telemetry.requestMotionPermission();
-                      pushToast({
-                        type: ok ? 'success' : 'warning',
-                        title: ok ? 'Shake SOS Active' : 'Motion Permission Needed',
-                        message: ok
-                          ? 'Brisk phone shake will trigger emergency SOS.'
-                          : 'Allow Motion & Orientation in browser settings.',
-                      });
-                    }}
-                    className="flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-warning-border bg-warning-subtle px-2 text-[10px] font-bold text-warning-text"
-                  >
-                    <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                    Enable Shake
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      telemetry.setShakeEnabled((v) => !v);
-                      pushToast({
-                        type: 'info',
-                        title: !telemetry.shakeEnabled ? 'Shake SOS Enabled' : 'Shake SOS Paused',
-                        message: !telemetry.shakeEnabled
-                          ? 'Shaking your phone twice quickly triggers SOS.'
-                          : 'Manual SOS and Crash Sensor remain active.',
-                      });
-                    }}
-                    aria-pressed={telemetry.shakeEnabled}
-                    className={`flex h-8 cursor-pointer items-center gap-1 rounded-xl border px-2 text-[10px] font-bold transition-colors ${
-                      telemetry.shakeEnabled
-                        ? 'border-success-border bg-success-subtle text-success-text'
-                        : 'border-border-default bg-bg-sunken text-text-muted'
-                    }`}
-                  >
-                    <Smartphone className="h-3 w-3" aria-hidden="true" />
-                    <span>Shake: {telemetry.shakeEnabled ? 'ON' : 'OFF'}</span>
-                  </button>
-                )}
+          <div className="glass-panel pointer-events-auto flex w-full max-w-md items-center justify-between gap-3 rounded-full px-4 py-2 shadow-xl">
+            <div className="flex items-center gap-2.5 pl-1">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-bg-dark text-text-inverse">
+                <Gauge className="h-4 w-4 text-accent-on-dark" aria-hidden="true" />
               </div>
-
-              {telemetry.isSimulating && (
-                <div className="flex items-center gap-1.5 rounded-xl border border-accent-border bg-accent-subtle px-2 py-1">
-                  <label htmlFor="rk-sim-spd" className="text-[11px] font-semibold text-accent-text">
-                    Sim:
-                  </label>
-                  <input
-                    id="rk-sim-spd"
-                    type="range"
-                    min={10}
-                    max={75}
-                    value={telemetry.simSpeedKmh}
-                    onChange={(e) => telemetry.setSimSpeedKmh(Number(e.target.value))}
-                    className="w-14 accent-accent-solid sm:w-20"
-                  />
-                  <span className="font-mono text-[11px] font-bold text-accent-text">{telemetry.simSpeedKmh}</span>
-                </div>
-              )}
+              <div>
+                <p className="font-mono text-base font-extrabold leading-none text-text-primary">
+                  {Math.round(telemetry.location.speedKmh)}{' '}
+                  <span className="text-[11px] font-medium text-text-secondary">km/h</span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-text-secondary">
+                  {pickDestinationMode
+                    ? 'Tap map to set route'
+                    : primaryHazard
+                    ? 'Hazard ahead'
+                    : 'Road clear'}
+                </p>
+              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
-              {!destination && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const quickDest = offsetCoordinate(telemetry.location.lat, telemetry.location.lng, 650, 28);
-                    planRouteToDestination({ ...quickDest, label: 'Quick Route (650m Ahead)' });
-                  }}
-                  className="flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border border-border-default bg-bg-surface px-2 text-[11px] font-semibold whitespace-nowrap text-text-primary hover:bg-bg-sunken sm:h-11 sm:px-3 sm:text-xs"
-                >
-                  <Flag className="h-3.5 w-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
-                  <span>Quick Dest</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await telemetry.recenterToGps();
-                  setFlyToTarget({
-                    lat: res.lat,
-                    lng: res.lng,
-                    zoom: 16,
-                    ts: Date.now(),
-                  });
-                  if (!res.ok && res.error) {
-                    pushToast({
-                      type: 'warning',
-                      title: 'GPS Unavailable',
-                      message: res.error,
-                    });
-                  }
-                }}
-                aria-label="Recenter map to GPS"
-                className="flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border border-border-default bg-bg-surface px-2 text-[11px] font-semibold whitespace-nowrap text-text-primary hover:bg-bg-sunken sm:h-11 sm:px-3 sm:text-xs"
-              >
-                {telemetry.followUser ? (
-                  <LocateFixed className="h-3.5 w-3.5 shrink-0 text-accent-text" aria-hidden="true" />
-                ) : (
-                  <Compass className="h-3.5 w-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
-                )}
-                <span>Recenter</span>
-              </button>
-
-              {!telemetry.isSimulating ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    telemetry.startSimulation(potholes, destination, activeRoute?.coords || null)
-                  }
-                  className={`${
-                    destination ? 'col-span-2 sm:col-span-1' : ''
-                  } flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl bg-accent-solid px-2.5 text-[11px] font-bold whitespace-nowrap text-text-on-accent shadow-sm hover:bg-accent-solid-hover sm:h-11 sm:px-3.5 sm:text-xs`}
-                >
-                  <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{destination ? 'Start Navigation' : 'Simulate Drive'}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={telemetry.stopSimulation}
-                  className={`${
-                    destination ? 'col-span-2 sm:col-span-1' : ''
-                  } flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl bg-bg-dark px-2.5 text-[11px] font-bold whitespace-nowrap text-text-inverse sm:h-11 sm:px-3.5 sm:text-xs`}
-                >
-                  <Square className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Stop Nav</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleAccidentDetected({
-                    lat: telemetry.location.lat,
-                    lng: telemetry.location.lng,
-                    impactGForce: 4.4,
-                    speedBeforeKmh: telemetry.location.speedKmh || 46,
-                    detectionSource: 'simulation',
-                  })
-                }
-                className="flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border border-border-default bg-bg-surface px-2.5 text-[11px] font-semibold whitespace-nowrap text-text-primary hover:bg-bg-sunken sm:h-11 sm:px-3 sm:text-xs"
-              >
-                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
-                <span>Test Crash</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleAccidentDetected({
-                    lat: telemetry.location.lat,
-                    lng: telemetry.location.lng,
-                    impactGForce: 0,
-                    speedBeforeKmh: telemetry.location.speedKmh || 0,
-                    detectionSource: 'manual_sos',
-                  })
-                }
-                className="col-span-2 flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl bg-danger-solid px-3 text-[11px] font-bold whitespace-nowrap text-text-on-danger hover:bg-danger-solid-hover sm:col-span-1 sm:h-11 sm:px-4 sm:text-xs"
-              >
-                <Siren className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>SOS</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                handleAccidentDetected({
+                  lat: telemetry.location.lat,
+                  lng: telemetry.location.lng,
+                  impactGForce: 0,
+                  speedBeforeKmh: telemetry.location.speedKmh || 0,
+                  detectionSource: 'manual_sos',
+                })
+              }
+              className="flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-danger-solid px-5 text-xs font-bold text-text-on-danger shadow-sm hover:bg-danger-solid-hover"
+            >
+              <Siren className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>SOS</span>
+            </button>
           </div>
         </div>
 
@@ -998,8 +764,8 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
   // ==================== VIEW 2: PROFILE & EMERGENCY CONTACT DETAILS ====================
   if (activeSection === 'profile') {
     return (
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6">
-        <div className="glass-panel-strong rounded-3xl p-6">
+      <main className="mx-auto max-w-5xl space-y-8 px-4 pt-18 pb-12 sm:px-8 lg:px-12">
+        <div className="glass-panel-strong rounded-3xl p-6 sm:p-8">
           <div className="flex items-center gap-3 border-b border-separator pb-4">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-solid text-text-on-accent">
               <UserCircle className="h-6 w-6" aria-hidden="true" />
@@ -1075,12 +841,12 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
               </div>
             </div>
 
-            <fieldset className="space-y-2.5 rounded-2xl border border-border-subtle bg-bg-sunken p-4">
+            <fieldset className="space-y-3 rounded-2xl border border-border-subtle bg-bg-sunken p-5">
               <legend className="px-2 text-xs font-bold uppercase tracking-wider text-text-secondary">
-                Location-Sharing &amp; SMS Permissions
+                Safety &amp; Alert Preferences
               </legend>
               <label className="flex cursor-pointer items-center justify-between gap-3 text-sm text-text-primary">
-                <span>Live GPS Location Sharing (100m pothole radar &amp; Shield)</span>
+                <span>Live GPS road alerts &amp; location sharing</span>
                 <input
                   type="checkbox"
                   checked={profileForm.location_sharing_enabled}
@@ -1091,13 +857,22 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                 />
               </label>
               <label className="flex cursor-pointer items-center justify-between gap-3 text-sm text-text-primary">
-                <span>Automated Emergency SMS &amp; Verification Code Alerts</span>
+                <span>Emergency SMS &amp; Shield Verification PIN alerts</span>
                 <input
                   type="checkbox"
                   checked={profileForm.sms_permission_enabled}
                   onChange={(e) =>
                     setProfileForm((p) => ({ ...p, sms_permission_enabled: e.target.checked }))
                   }
+                  className="h-5 w-5 accent-accent-solid"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center justify-between gap-3 text-sm text-text-primary">
+                <span>Quick Phone Shake SOS alert (shake briskly twice for help)</span>
+                <input
+                  type="checkbox"
+                  checked={telemetry.shakeEnabled}
+                  onChange={(e) => telemetry.setShakeEnabled(e.target.checked)}
                   className="h-5 w-5 accent-accent-solid"
                 />
               </label>
@@ -1195,7 +970,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
   // ==================== VIEW 3: REPORT POTHOLES TO GOVERNMENT ====================
   if (activeSection === 'report') {
     return (
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-6xl space-y-8 px-4 pt-18 pb-12 sm:px-8 lg:px-12">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="glass-panel-strong overflow-hidden rounded-3xl lg:col-span-6">
             <div className="space-y-2.5 border-b border-separator px-4 py-3">
@@ -1383,24 +1158,20 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
 
   // ==================== VIEW 4: SHIELD ====================
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
-      <div className="glass-panel-strong rounded-3xl p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-separator pb-4">
+    <main className="mx-auto max-w-6xl space-y-8 px-4 pt-18 pb-12 sm:px-8 lg:px-12">
+      <div className="glass-panel-strong rounded-3xl p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-separator pb-5">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-solid text-text-on-accent">
               <Shield className="h-6 w-6" aria-hidden="true" />
             </div>
-            <h1 className="text-xl font-bold text-text-primary">Shield Emergency Location Sharing</h1>
+            <div>
+              <h1 className="text-xl font-bold text-text-primary">Shield Emergency Location Sharing</h1>
+              <p className="text-xs text-text-secondary">
+                Verify an active SOS PIN to coordinate rapid roadside rescue.
+              </p>
+            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={handleCreateShieldTestIncident}
-            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3.5 text-xs font-bold text-text-primary hover:bg-bg-sunken"
-          >
-            <ShieldAlert className="h-4 w-4 text-warning-text" aria-hidden="true" />
-            Trigger SOS Alert Code
-          </button>
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -384,6 +384,15 @@ dialog[open] {
   z-index: 1;
 }
 
+.leaflet-tile-pane {
+  filter: saturate(0.88) contrast(1.02) brightness(1.01);
+  transition: filter 220ms ease;
+}
+
+.dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(195deg) brightness(0.92) contrast(1.06) saturate(0.72);
+}
+
 .leaflet-popup-content-wrapper {
   border-radius: 14px !important;
   box-shadow: 0 12px 30px rgba(11, 60, 93, 0.22) !important;

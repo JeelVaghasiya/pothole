@@ -15,7 +15,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Sparkles,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -36,7 +35,6 @@ import {
   fetchPotholes,
   getSystemSettings,
   saveSystemSettings,
-  seedPotholesAroundLocation,
   subscribeToAccidents,
   subscribeToPotholes,
   subscribeToUserProfiles,
@@ -86,7 +84,6 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
   const [pinDropMode, setPinDropMode] = useState(true);
-  const [adminMapTheme, setAdminMapTheme] = useState('light');
   const [draftPin, setDraftPin] = useState({ lat: DEFAULT_COORDS.lat, lng: DEFAULT_COORDS.lng });
   const [flyToTarget, setFlyToTarget] = useState(null);
   const [selectedPotholeId, setSelectedPotholeId] = useState(null);
@@ -260,7 +257,7 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
   };
 
   return (
-    <main ref={dashRef} className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+    <main ref={dashRef} className="mx-auto max-w-7xl space-y-8 px-4 pt-18 pb-12 sm:px-8 lg:px-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-tight text-text-primary">
           Government Road Authority Dashboard
@@ -414,27 +411,6 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                   <span>Click or search place to pin hazard</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center rounded-xl border border-border-default bg-bg-sunken p-0.5">
-                    {[
-                      { id: 'light', label: 'Map' },
-                      { id: 'satellite', label: 'Satellite' },
-                      { id: 'terrain', label: 'Terrain' },
-                      { id: 'dark', label: 'Night' },
-                    ].map((l) => (
-                      <button
-                        key={l.id}
-                        type="button"
-                        onClick={() => setAdminMapTheme(l.id)}
-                        className={`min-h-8 cursor-pointer rounded-lg px-2 text-xs font-semibold ${
-                          adminMapTheme === l.id
-                            ? 'bg-bg-surface text-accent-text shadow-sm'
-                            : 'text-text-secondary'
-                        }`}
-                      >
-                        {l.label}
-                      </button>
-                    ))}
-                  </div>
                   <button
                     type="button"
                     onClick={() => setPinDropMode((v) => !v)}
@@ -453,22 +429,6 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                   >
                     <LocateFixed className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
                     Use My GPS
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await seedPotholesAroundLocation(draftPin.lat, draftPin.lng);
-                        await refreshAll();
-                        pushToast({ type: 'success', title: 'Seeded 5 Hazards', message: 'Added demo potholes around pin.' });
-                      } catch (err) {
-                        pushToast({ type: 'error', title: 'Seed Failed', message: err?.message });
-                      }
-                    }}
-                    className="flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
-                    Seed 5 Here
                   </button>
                 </div>
               </div>
@@ -489,11 +449,10 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                 }}
               />
             </div>
-            <div className="h-[300px] w-full sm:h-[440px]">
+            <div className="h-[320px] w-full sm:h-[460px]">
               <LeafletMap
                 center={[draftPin.lat, draftPin.lng]}
                 zoom={15}
-                mapTheme={adminMapTheme}
                 potholes={potholes}
                 accidentMarkers={accidents}
                 selectedPotholeId={selectedPotholeId}
@@ -822,7 +781,7 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                         {a.driver_name} · PIN: <span className="font-mono">{a.verification_code}</span>
                       </p>
                       <p className="text-text-secondary">
-                        {a.impact_g_force}G · ICE: {a.emergency_contact_name} ({a.emergency_contact_phone})
+                        Contact: {a.emergency_contact_name} ({a.emergency_contact_phone})
                       </p>
                     </div>
                     <select
@@ -849,7 +808,7 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
           <div className="glass-panel-strong rounded-3xl p-5">
             <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-text-primary">
               <Settings className="h-5 w-5 text-accent-text" aria-hidden="true" />
-              Global Alert Threshold Settings
+              Road Warning Distance Settings
             </h2>
             <form
               onSubmit={async (e) => {

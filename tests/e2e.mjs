@@ -106,35 +106,39 @@ async function runE2E() {
     await page.fill('#auth-sos-phone', '+91 9825099887');
     await page.locator('form button[type="submit"]').click();
 
-    await page.waitForSelector('text=Within 100m Range', { timeout: 12000 });
-    await page.waitForSelector('text=Surrounding Area', { timeout: 5000 });
+    await page.waitForSelector('input[aria-label="Search destination or place"]', { timeout: 12000 });
     await page.waitForSelector('.leaflet-container', { timeout: 8000 });
 
-    // Select Quick Destination -> verifies turn-by-turn street route & Steps drawer
-    await page.getByRole('button', { name: /Quick Dest/i }).click();
-    await page.waitForSelector('button:has-text("Steps")', { timeout: 10000 });
-    await page.getByRole('button', { name: /Steps/i }).click();
-    await page.getByRole('button', { name: /Start Navigation/i }).click();
-    await page.waitForTimeout(1400);
-    await page.getByRole('button', { name: /Stop Nav/i }).click();
-    await page.getByRole('button', { name: /Clear selected destination/i }).click();
+    // Confirm production-only UI: no test/simulation controls, no map version toggles, no G-force readout, and no outside header Sign Out/Name
+    const radarUiText = await page.locator('body').innerText();
+    assert(!radarUiText.includes('Quick Dest'), 'Quick Dest test button should not exist');
+    assert(!radarUiText.includes('Simulate Drive'), 'Simulate Drive button should not exist');
+    assert(!radarUiText.includes('Test Crash'), 'Test Crash button should not exist');
+    assert(!radarUiText.includes('0.98G'), 'G-force readout should not exist');
+    assert(!radarUiText.includes('Crash / Shake'), 'Technical Crash / Shake label should not exist');
+    assert(!radarUiText.includes('RoadKavachIndia'), 'Brand name should stay inside hamburger drawer only');
+    assert.equal(
+      await page.locator('button:visible:has-text("Sign Out")').count(),
+      0,
+      'Sign Out button should stay inside hamburger drawer only'
+    );
+    assert.equal(
+      await page.locator('button[aria-label*="Satellite view"], button[aria-label*="Terrain view"]').count(),
+      0,
+      'Map version switcher buttons should be removed'
+    );
 
-    // Test Place Search Bar (searches places/pothole roads & navigates)
+    // Test Place Search Bar (searches places/pothole roads & navigates like Google Maps)
     await page.fill('input[aria-label="Search destination or place"]', 'Ashram Road');
     await page.locator('form button[aria-label="Go to place"]').click();
     const firstSuggestion = page.locator('ul[aria-label="Place search suggestions"] button').first();
     await firstSuggestion.waitFor({ timeout: 10000 });
     await firstSuggestion.click();
     await page.waitForSelector('button:has-text("Steps")', { timeout: 10000 });
+    await page.getByRole('button', { name: /Steps/i }).click();
     await page.getByRole('button', { name: /Clear selected destination/i }).click();
 
-    // Test Satellite & Terrain views
-    await page.getByRole('button', { name: /Switch to Satellite view/i }).click();
-    await page.waitForTimeout(200);
-    await page.getByRole('button', { name: /Switch to Terrain view/i }).click();
-    await page.waitForTimeout(200);
-
-    // Verify mobile portrait (375x667) Driver Radar HUD separation & zero overflow
+    // Verify mobile portrait (375x667) Driver Radar spacious open map area & zero overflow
     await page.setViewportSize({ width: 375, height: 667 });
     await page.waitForTimeout(300);
     const portraitCheck = await page.evaluate(() => {
@@ -146,10 +150,10 @@ async function runE2E() {
       };
     });
     assert.equal(portraitCheck.overflow, false, 'Driver Radar overflows horizontally on 375x667 portrait');
-    assert(portraitCheck.gapPx >= 120, `Expected >=120px open map gap on 375x667 portrait, got ${portraitCheck.gapPx}px`);
+    assert(portraitCheck.gapPx >= 240, `Expected spacious >=240px open map area on 375x667, got ${portraitCheck.gapPx}px`);
     await page.setViewportSize({ width: 1280, height: 840 });
 
-    // Trigger basic Phone Shake SOS via two realistic ~1.6G hand-shake events
+    // Trigger basic Phone Shake SOS via two realistic hand-shake events
     await page.evaluate(async () => {
       const fireShake = (val) => {
         const init = {
@@ -170,17 +174,25 @@ async function runE2E() {
     const sosDialogText = await page.locator('dialog').textContent();
     assert(sosDialogText.includes('Meera Solanki'), 'SOS dialog did not display user real SOS contact name');
     assert(sosDialogText.includes('+91 9825099887'), 'SOS dialog did not display user real SOS contact number');
+    assert(!sosDialogText.includes('Impact Force'), 'SOS dialog should not display technical G-force label');
     assert(!sosDialogText.includes('Priya Patel'), 'SOS dialog leaked hardcoded test contact');
     await page.getByRole('button', { name: /Send Emergency Alert Now/i }).click();
     await page.waitForSelector('text=Shield / EMS Verification Code:', { timeout: 8000 });
     capturedPin = (await page.locator('dialog span.font-mono.text-lg').textContent()).trim();
     assert(/^\d{4}$/.test(capturedPin), `Expected 4-digit PIN code, got "${capturedPin}"`);
     await page.getByRole('button', { name: /Return to Map/i }).click();
-    console.log(`   ✓ Google Maps search, street route, Satellite/Terrain & Shake SOS PIN (${capturedPin}) verified`);
+    console.log(`   ✓ Google Maps search, street route, clean spacious map & Shake SOS PIN (${capturedPin}) verified`);
 
-    // Hamburger Menu -> Profile (verify persisted real phone & SOS details)
+    // Hamburger Menu -> Night mode inside drawer + Profile
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
     await page.waitForSelector('aside[aria-label="Hamburger menu"]', { timeout: 5000 });
+    await page.locator('aside').getByRole('button', { name: /Toggle dark theme/i }).click();
+    assert.equal(
+      await page.evaluate(() => document.documentElement.classList.contains('dark')),
+      true,
+      'Night mode toggle inside hamburger drawer did not activate dark mode'
+    );
+    await page.locator('aside').getByRole('button', { name: /Toggle dark theme/i }).click();
     await page.locator('aside').getByRole('button', { name: /^Profile\b/i }).click();
     await page.waitForSelector('text=Driver Profile & Permissions', { timeout: 5000 });
     assert.equal(await page.inputValue('#prof-phone'), '+91 9825011223', 'Profile mobile number mismatch');
@@ -215,8 +227,10 @@ async function runE2E() {
     await page.waitForSelector('text=Location Shared with Nearby Emergency Services!', { timeout: 8000 });
     console.log('   ✓ Driver Profile, Report Potholes GPS, and Shield GPS + verification verified');
 
-    // Sign out back to unified login (verifies form resets cleanly to Sign In tab)
-    await page.getByRole('button', { name: /Sign Out/i }).first().click();
+    // Sign out via Hamburger menu back to unified login (verifies form resets cleanly to Sign In tab)
+    await page.getByRole('button', { name: /Open navigation menu/i }).click();
+    await page.waitForSelector('aside[aria-label="Hamburger menu"]', { timeout: 5000 });
+    await page.locator('aside').getByRole('button', { name: /Sign Out/i }).click();
     await page.waitForSelector('#auth-email', { timeout: 5000 });
     const signInSelected = await page
       .getByRole('tab', { name: /^Sign In$/i })
@@ -288,7 +302,9 @@ async function runE2E() {
 
     console.log('   ✓ Admin login, complaint cleanup & Driver -> Emergency Services conversion verified');
 
-    await page.getByRole('button', { name: /Sign Out/i }).first().click();
+    await page.getByRole('button', { name: /Open navigation menu/i }).click();
+    await page.waitForSelector('aside[aria-label="Hamburger menu"]', { timeout: 5000 });
+    await page.locator('aside').getByRole('button', { name: /Sign Out/i }).click();
     await page.waitForSelector('#auth-email', { timeout: 5000 });
 
     console.log('4. Testing Converted User Sign-In -> Emergency Services Dispatch...');
@@ -298,6 +314,11 @@ async function runE2E() {
 
     await page.waitForSelector('text=Emergency Services Dispatch Center', { timeout: 10000 });
     await page.waitForSelector('text=SHIELD VERIFIED', { timeout: 8000 });
+    assert.equal(
+      await page.getByRole('button', { name: /Dispatch Drill/i }).count(),
+      0,
+      'Dispatch Drill test button should not exist'
+    );
 
     const pinInput = page.locator('input[placeholder="4-digit PIN"]').first();
     await pinInput.fill(capturedPin);
@@ -327,7 +348,11 @@ async function runE2E() {
 
     console.log('5. Testing ESV Account Creation above Full Name...');
     await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: /Sign Out/i }).first().click().catch(() => {});
+    const hasDrawerBtn = await page.getByRole('button', { name: /Open navigation menu/i }).count();
+    if (hasDrawerBtn > 0) {
+      await page.getByRole('button', { name: /Open navigation menu/i }).click();
+      await page.locator('aside').getByRole('button', { name: /Sign Out/i }).click().catch(() => {});
+    }
     await page.waitForSelector('#auth-email', { timeout: 5000 });
     await page.getByRole('tab', { name: /Create Account/i }).click();
     await page.getByRole('radio', { name: /ESV/i }).click();

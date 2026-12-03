@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { calculateBearing, haversineDistanceMeters, offsetCoordinate } from '../lib/geo';
+import { calculateBearing, haversineDistanceMeters } from '../lib/geo';
 import { requestCurrentGps } from '../lib/gps';
 import { DEFAULT_COORDS } from '../services/dataService';
 
@@ -15,22 +15,16 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
     source: 'default',
     timestamp: Date.now(),
   });
-  const [gpsStatus, setGpsStatus] = useState('initializing'); // initializing | live | denied | simulated
+  const [gpsStatus, setGpsStatus] = useState('initializing'); // initializing | live | denied
   const [gpsError, setGpsError] = useState('');
   const [followUser, setFollowUser] = useState(true);
 
-  // Motion / Accelerometer & Shake SOS state
+  // Background motion & brisk phone shake SOS state
   const [motionSupported, setMotionSupported] = useState(
     () => typeof window !== 'undefined' && 'DeviceMotionEvent' in window
   );
   const [motionPermission, setMotionPermission] = useState('unknown'); // unknown | granted | denied | prompt-required
   const [shakeEnabled, setShakeEnabled] = useState(true);
-  const [currentGForce, setCurrentGForce] = useState(1.0);
-  const [peakGForce, setPeakGForce] = useState(1.0);
-
-  // Drive simulation state
-  const [isSimulating, setIsSimulating] = useState(false);
-  const [simSpeedKmh, setSimSpeedKmh] = useState(46);
 
   const prevSampleRef = useRef(null);
   const latestLocationRef = useRef(location);
@@ -42,12 +36,6 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
   shakeEnabledRef.current = shakeEnabled;
   const onAccidentRef = useRef(onAccidentDetected);
   onAccidentRef.current = onAccidentDetected;
-
-  const simTimerRef = useRef(null);
-  const simWaypointsRef = useRef([]);
-  const simIndexRef = useRef(0);
-  const simSpeedRef = useRef(simSpeedKmh);
-  simSpeedRef.current = simSpeedKmh;
 
   const triggerCrashIfReady = useCallback(
     (gForce, speedBefore, source, coords) => {
@@ -69,7 +57,6 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
 
   // Real Browser Geolocation tracking
   useEffect(() => {
-    if (isSimulating) return;
     if (!('geolocation' in navigator)) {
       setGpsStatus('denied');
       setGpsError('Geolocation is not supported in this browser.');
@@ -121,7 +108,7 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
       },
       (err) => {
         setGpsStatus('denied');
-        setGpsError(err.message || 'Location permission denied. You can still use Drive Simulation.');
+        setGpsError(err.message || 'Location permission denied.');
       },
       {
         enableHighAccuracy: true,
@@ -133,7 +120,7 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
     return () => {
       navigator.geolocation.clearWatch(watchId);
     };
-  }, [isSimulating, impactThresholdG, triggerCrashIfReady]);
+  }, [impactThresholdG, triggerCrashIfReady]);
 
   // Accelerometer G-Force & Basic Phone Shake SOS Detection
   useEffect(() => {
@@ -158,9 +145,6 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
       const gForce = inc
         ? rawMag / GRAVITY
         : 1 + Math.sqrt((pure?.x || 0) ** 2 + (pure?.y || 0) ** 2 + (pure?.z || 0) ** 2) / GRAVITY;
-
-      setCurrentGForce(Number(gForce.toFixed(2)));
-      setPeakGForce((prev) => (gForce > prev ? Number(gForce.toFixed(2)) : prev));
 
       const cur = prevSampleRef.current || latestLocationRef.current;
 
@@ -267,121 +251,8 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
     return true;
   }, []);
 
-  // Route Drive Simulation following real OSRM street coordinates or toward nearby potholes
-  const startSimulation = useCallback(
-    (potholes = [], customDestination = null, customRouteCoords = null) => {
-      if (simTimerRef.current) clearInterval(simTimerRef.current);
-
-      const startLat = location.lat;
-      const startLng = location.lng;
-      const active = potholes.filter((p) => p.status !== 'resolved');
-
-      let pts = [];
-
-      if (Array.isArray(customRouteCoords) && customRouteCoords.length >= 2) {
-        // Resample street polyline evenly (~65 smooth steps along real streets & turns)
-        const targetCount = 65;
-        for (let i = 0; i <= targetCount; i++) {
-          const exactIdx = (i / targetCount) * (customRouteCoords.length - 1);
-          const lo = Math.floor(exactIdx);
-          const hi = Math.min(customRouteCoords.length - 1, lo + 1);
-          const frac = exactIdx - lo;
-          pts.push({
-            lat: customRouteCoords[lo][0] + (customRouteCoords[hi][0] - customRouteCoords[lo][0]) * frac,
-            lng: customRouteCoords[lo][1] + (customRouteCoords[hi][1] - customRouteCoords[lo][1]) * frac,
-          });
-        }
-      } else {
-        let origin = { lat: startLat, lng: startLng };
-        let destination;
-
-        if (customDestination && customDestination.lat != null && customDestination.lng != null) {
-          destination = { lat: customDestination.lat, lng: customDestination.lng };
-        } else {
-          let targetPothole = active[0];
-          if (active.length > 0) {
-            targetPothole = [...active].sort(
-              (a, b) =>
-                haversineDistanceMeters(startLat, startLng, a.latitude, a.longitude) -
-                haversineDistanceMeters(startLat, startLng, b.latitude, b.longitude)
-            )[0];
-          }
-
-          if (targetPothole) {
-            const dist = haversineDistanceMeters(startLat, startLng, targetPothole.latitude, targetPothole.longitude);
-            const bearingToTarget =
-              dist > 15 ? calculateBearing(startLat, startLng, targetPothole.latitude, targetPothole.longitude) : 25;
-
-            if (dist > 600 || dist < 40) {
-              origin = offsetCoordinate(targetPothole.latitude, targetPothole.longitude, 310, (bearingToTarget + 180) % 360);
-            }
-            destination = offsetCoordinate(targetPothole.latitude, targetPothole.longitude, 180, bearingToTarget);
-          } else {
-            destination = offsetCoordinate(startLat, startLng, 450, 22);
-          }
-        }
-
-        const steps = 65;
-        for (let i = 0; i <= steps; i++) {
-          const t = i / steps;
-          pts.push({
-            lat: origin.lat + (destination.lat - origin.lat) * t,
-            lng: origin.lng + (destination.lng - origin.lng) * t,
-          });
-        }
-      }
-
-      simWaypointsRef.current = pts;
-      simIndexRef.current = 0;
-      setIsSimulating(true);
-      setGpsStatus('simulated');
-      setFollowUser(true);
-
-      simTimerRef.current = setInterval(() => {
-        const list = simWaypointsRef.current;
-        const idx = simIndexRef.current;
-        const curr = list[idx];
-        const next = list[(idx + 1) % list.length];
-        const heading = calculateBearing(curr.lat, curr.lng, next.lat, next.lng);
-
-        const nextLoc = {
-          lat: curr.lat,
-          lng: curr.lng,
-          speedKmh: simSpeedRef.current,
-          heading,
-          accuracy: 6,
-          source: 'simulation',
-          timestamp: Date.now(),
-        };
-        prevSampleRef.current = nextLoc;
-        setLocation(nextLoc);
-        simIndexRef.current = (idx + 1) % list.length;
-      }, 650);
-    },
-    [location.lat, location.lng]
-  );
-
-  const stopSimulation = useCallback(() => {
-    if (simTimerRef.current) {
-      clearInterval(simTimerRef.current);
-      simTimerRef.current = null;
-    }
-    prevSampleRef.current = null;
-    setIsSimulating(false);
-    setLocation((prev) => ({ ...prev, speedKmh: 0, source: 'default' }));
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (simTimerRef.current) clearInterval(simTimerRef.current);
-    };
-  }, []);
-
   const recenterToGps = useCallback(async () => {
     setFollowUser(true);
-    if (isSimulating) {
-      return { ok: true, lat: latestLocationRef.current.lat, lng: latestLocationRef.current.lng };
-    }
     try {
       const gps = await requestCurrentGps();
       setLocation((prev) => ({
@@ -408,7 +279,7 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
         error: msg,
       };
     }
-  }, [isSimulating]);
+  }, []);
 
   return {
     location,
@@ -423,12 +294,5 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
     requestMotionPermission,
     shakeEnabled,
     setShakeEnabled,
-    currentGForce,
-    peakGForce,
-    isSimulating,
-    simSpeedKmh,
-    setSimSpeedKmh,
-    startSimulation,
-    stopSimulation,
   };
 }

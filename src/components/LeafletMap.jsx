@@ -2,28 +2,10 @@ import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import { SEVERITY_META, STATUS_META, formatDistance } from '../lib/geo';
 
-const TILE_LAYERS = {
-  light: {
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap contributors',
-    maxNativeZoom: 19,
-  },
-  satellite: {
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    overlayUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles &copy; Esri &mdash; Imagery &amp; Places',
-    maxNativeZoom: 18,
-  },
-  terrain: {
-    url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
-    attribution: 'Map data: &copy; OpenStreetMap, SRTM | Style: &copy; OpenTopoMap',
-    maxNativeZoom: 17,
-  },
-  dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    maxNativeZoom: 19,
-  },
+const STREET_MAP_TILE = {
+  url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  attribution: '&copy; OpenStreetMap contributors',
+  maxNativeZoom: 19,
 };
 
 function escapeHtml(value) {
@@ -155,7 +137,6 @@ export default function LeafletMap({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const tileLayerRef = useRef(null);
-  const overlayLayerRef = useRef(null);
   const potholeLayerRef = useRef(null);
   const userLayerRef = useRef(null);
   const draftLayerRef = useRef(null);
@@ -185,17 +166,11 @@ export default function LeafletMap({
       attributionControl: true,
     });
 
-    L.control.zoom({ position: 'bottomright' }).addTo(map);
-
-    const tileCfg = TILE_LAYERS[mapTheme] || TILE_LAYERS.light;
-    const tileLayer = L.tileLayer(tileCfg.url, {
-      attribution: tileCfg.attribution,
+    const tileLayer = L.tileLayer(STREET_MAP_TILE.url, {
+      attribution: STREET_MAP_TILE.attribution,
       maxZoom: 19,
-      maxNativeZoom: tileCfg.maxNativeZoom || 19,
+      maxNativeZoom: STREET_MAP_TILE.maxNativeZoom,
     }).addTo(map);
-    const overlayLayer = tileCfg.overlayUrl
-      ? L.tileLayer(tileCfg.overlayUrl, { maxZoom: 19, maxNativeZoom: 18 }).addTo(map)
-      : null;
 
     const potholeLayer = L.layerGroup().addTo(map);
     const userLayer = L.layerGroup().addTo(map);
@@ -214,7 +189,6 @@ export default function LeafletMap({
 
     mapRef.current = map;
     tileLayerRef.current = tileLayer;
-    overlayLayerRef.current = overlayLayer;
     potholeLayerRef.current = potholeLayer;
     userLayerRef.current = userLayer;
     draftLayerRef.current = draftLayer;
@@ -239,32 +213,6 @@ export default function LeafletMap({
       mapRef.current = null;
     };
   }, []);
-
-  // Update tile theme & optional label overlay dynamically
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-      tileLayerRef.current = null;
-    }
-    if (overlayLayerRef.current) {
-      map.removeLayer(overlayLayerRef.current);
-      overlayLayerRef.current = null;
-    }
-    const tileCfg = TILE_LAYERS[mapTheme] || TILE_LAYERS.light;
-    tileLayerRef.current = L.tileLayer(tileCfg.url, {
-      attribution: tileCfg.attribution,
-      maxZoom: 19,
-      maxNativeZoom: tileCfg.maxNativeZoom || 19,
-    }).addTo(map);
-    if (tileCfg.overlayUrl) {
-      overlayLayerRef.current = L.tileLayer(tileCfg.overlayUrl, {
-        maxZoom: 19,
-        maxNativeZoom: 18,
-      }).addTo(map);
-    }
-  }, [mapTheme]);
 
   // Update cursor style in admin add mode
   useEffect(() => {
@@ -524,9 +472,9 @@ export default function LeafletMap({
       L.marker([acc.latitude, acc.longitude], { icon: sosIcon, zIndexOffset: 650 })
         .bindPopup(
           `<div style="font-family:'Fira Sans',sans-serif;min-width:170px;">
-            <div style="font-weight:700;color:#b90018;font-size:12px;">ACCIDENT SOS ALERT</div>
+            <div style="font-weight:700;color:#b90018;font-size:12px;">EMERGENCY SOS ALERT</div>
             <div style="font-size:12px;margin-top:3px;">Driver: <b>${escapeHtml(acc.driver_name)}</b></div>
-            <div style="font-size:11px;color:#373d42;">Impact: ${Number(acc.impact_g_force) || 0}G · Speed: ${Number(acc.speed_before_kmh) || 0} km/h</div>
+            <div style="font-size:11px;color:#373d42;">Speed: ${Number(acc.speed_before_kmh) || 0} km/h</div>
             <div style="font-size:11px;color:#373d42;margin-top:2px;">Contact: ${escapeHtml(acc.emergency_contact_name)} (${escapeHtml(acc.emergency_contact_phone)})</div>
           </div>`
         )

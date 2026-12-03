@@ -9,7 +9,6 @@ import {
   PhoneCall,
   RefreshCw,
   ShieldCheck,
-  Siren,
 } from 'lucide-react';
 import LeafletMap from './LeafletMap';
 import TiltCard from './TiltCard';
@@ -18,7 +17,6 @@ import {
   DEFAULT_COORDS,
   fetchAccidents,
   fetchPotholes,
-  reportAccident,
   subscribeToAccidents,
   updateAccidentStatus,
   verifyEmergencyDispatchPin,
@@ -159,34 +157,9 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
     }
   };
 
-  const handleSimulateIncomingSos = async () => {
-    try {
-      const created = await reportAccident({
-        latitude: stationLocation.lat + 0.0021,
-        longitude: stationLocation.lng + 0.0016,
-        impact_g_force: 4.6,
-        speed_before_kmh: 54,
-        detection_source: 'simulation',
-        status: 'active_sos',
-        emergency_contact_name: session?.full_name || 'EMS Control Room',
-        emergency_contact_phone: session?.phone || '112',
-        driver_name: `${session?.station_name || 'EMS Station'} Dispatch Drill`,
-        dispatch_notes: 'Emergency Services dispatch drill.',
-      });
-      await loadData();
-      pushToast({
-        type: 'warning',
-        title: `Incoming SOS Alert (PIN: ${created.verification_code})`,
-        message: 'Verify the 4-digit PIN below to accept dispatch.',
-      });
-    } catch (err) {
-      pushToast({ type: 'error', title: 'Drill Failed', message: err?.message });
-    }
-  };
-
   return (
-    <main ref={emsRef} className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-      <section className="glass-panel-strong flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5">
+    <main ref={emsRef} className="mx-auto max-w-7xl space-y-8 px-4 pt-18 pb-12 sm:px-8 lg:px-12">
+      <section className="glass-panel-strong flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5 sm:p-6">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-danger-solid text-text-on-danger">
             <Ambulance className="h-5 w-5" aria-hidden="true" />
@@ -205,23 +178,15 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
           <button
             type="button"
             onClick={handleRefreshStationGps}
-            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
+            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3.5 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
           >
             <LocateFixed className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
             My GPS
           </button>
           <button
             type="button"
-            onClick={handleSimulateIncomingSos}
-            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-bold text-text-primary hover:bg-bg-sunken"
-          >
-            <Siren className="h-3.5 w-3.5 text-danger-text" aria-hidden="true" />
-            Dispatch Drill
-          </button>
-          <button
-            type="button"
             onClick={loadData}
-            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
+            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3.5 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             Refresh
@@ -318,8 +283,7 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
                   </div>
 
                   <p className="text-xs text-text-secondary">
-                    Impact: <strong className="text-danger-text">{item.impact_g_force}G</strong> · Speed:{' '}
-                    <strong>{item.speed_before_kmh} km/h</strong> · Coordinates:{' '}
+                    Speed: <strong>{item.speed_before_kmh} km/h</strong> · Coordinates:{' '}
                     <span className="font-mono">
                       {Number(item.latitude).toFixed(5)}, {Number(item.longitude).toFixed(5)}
                     </span>

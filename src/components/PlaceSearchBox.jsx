@@ -77,7 +77,7 @@ export default function PlaceSearchBox({
     <div ref={rootRef} className="relative w-full">
       <form onSubmit={handleFormSubmit} className="relative flex items-center">
         <Search
-          className="pointer-events-none absolute left-3 h-4 w-4 text-accent-text"
+          className="pointer-events-none absolute left-3.5 h-4 w-4 text-accent-text"
           aria-hidden="true"
         />
         <input
@@ -89,8 +89,8 @@ export default function PlaceSearchBox({
             if (results.length > 0) setOpen(true);
           }}
           placeholder={placeholder}
-          className={`w-full rounded-2xl border border-border-default bg-bg-surface pr-16 pl-9 text-text-primary shadow-sm focus:border-accent-solid focus:outline-none ${
-            compact ? 'h-10 text-xs' : 'h-11 text-sm'
+          className={`w-full rounded-full border border-border-default bg-bg-surface/96 pr-20 pl-10 text-text-primary shadow-lg backdrop-blur-md focus:border-accent-solid focus:outline-none ${
+            compact ? 'h-11 text-sm sm:text-xs' : 'h-12 text-sm'
           }`}
         />
         <div className="absolute right-1.5 flex items-center gap-1">
@@ -105,17 +105,17 @@ export default function PlaceSearchBox({
                 onClear?.();
               }}
               aria-label="Clear search"
-              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-text-muted hover:bg-bg-sunken hover:text-text-primary"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-text-muted hover:bg-bg-sunken hover:text-text-primary"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
           <button
             type="submit"
             aria-label="Go to place"
-            className="flex h-7 cursor-pointer items-center rounded-xl bg-accent-solid px-2 text-[11px] font-bold text-text-on-accent hover:bg-accent-solid-hover"
+            className="flex h-8 cursor-pointer items-center rounded-full bg-accent-solid px-3 text-xs font-bold text-text-on-accent shadow-sm hover:bg-accent-solid-hover"
           >
-            <Navigation className="h-3 w-3" aria-hidden="true" />
+            <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </form>

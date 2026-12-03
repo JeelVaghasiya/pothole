@@ -65,8 +65,8 @@ const SHOWCASE_CARDS = [
     title: 'Early Pothole Warning',
     image: '/media/hazard-radar.jpg',
     description:
-      'Monitors craters 100 metres ahead via live GPS telemetry and plays spoken slow-down advisories before suspension impact.',
-    footer: 'GPS Proximity Engine Active',
+      'Warns drivers 100 metres ahead using live location and speaks clear slow-down alerts before impact.',
+    footer: 'Live 100m Alerts Active',
   },
   {
     id: 'routing',
@@ -76,7 +76,7 @@ const SHOWCASE_CARDS = [
     image: '/media/hero-road.jpg',
     description:
       'Search Indian cities, landmarks, or streets to generate turn-by-turn routes highlighting hazardous potholes along the drive.',
-    footer: 'OSRM & Nominatim Connected',
+    footer: 'Turn-by-Turn Directions',
   },
   {
     id: 'civic',
@@ -486,8 +486,8 @@ export default function HomePage() {
               </div>
 
               <p className="ag-hero-item hidden max-w-xl text-sm leading-relaxed text-text-inverse-muted sm:block sm:text-base">
-                Synchronizing 100-metre hazard telemetry, turn-by-turn road routing, municipal pothole
-                complaints, and PIN-verified ESV rescue dispatch across India.
+                Real-time 100-metre road hazard warnings, turn-by-turn navigation, municipal pothole
+                reporting, and PIN-verified emergency rescue dispatch across India.
               </p>
 
               <div className="ag-hero-item flex flex-wrap gap-2 text-[11px] font-semibold">
@@ -956,7 +956,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="ag-showcase-heading mb-8 sm:mb-10">
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-accent-aqua">
-              Road Safety Telemetry
+              Road Safety Network
             </p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-accent-text sm:text-4xl">
               Highways, Repair Crews &amp; ESV Units

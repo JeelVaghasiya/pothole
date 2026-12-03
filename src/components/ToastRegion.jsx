@@ -67,7 +67,7 @@ export default function ToastRegion({ toasts, onDismiss }) {
       role="region"
       aria-label="Notifications"
       aria-live="polite"
-      className="pointer-events-none fixed top-[68px] right-3 left-3 z-50 flex flex-col gap-2 sm:top-20 sm:right-5 sm:left-auto sm:w-full sm:max-w-sm"
+      className="pointer-events-none fixed top-18 right-3 left-3 z-30 flex flex-col gap-2 sm:top-5 sm:right-5 sm:left-auto sm:w-full sm:max-w-sm"
     >
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />

@@ -96,12 +96,19 @@ export default function AccidentSosDialog({
   const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
   const cleanPhone = (contact?.primary_phone || '').replace(/[^\d+]/g, '');
   const pinCode = dispatchedRecord?.verification_code || '----';
+  const alertReason =
+    accidentContext?.detectionSource === 'shake_sos'
+      ? 'Phone Shake'
+      : accidentContext?.detectionSource === 'manual_sos'
+      ? 'Manual SOS'
+      : 'Impact Detected';
+
   const smsBody = encodeURIComponent(
-    `EMERGENCY SOS from ${contact?.driver_name || 'RoadKavachIndia Driver'}: Possible vehicle accident detected (${accidentContext?.impactGForce || 0}G impact at ${accidentContext?.speedBeforeKmh || 0} km/h). Verification Code for Shield: ${pinCode}. Live GPS: ${mapsUrl}`
+    `EMERGENCY SOS from ${contact?.driver_name || 'RoadKavachIndia Driver'}: Urgent assistance requested (${alertReason}, speed ${accidentContext?.speedBeforeKmh || 0} km/h). Verification Code for Shield: ${pinCode}. Live GPS: ${mapsUrl}`
   );
 
   const handleCopySos = async () => {
-    const text = `EMERGENCY SOS - ${contact?.driver_name || 'Driver'}\nVerification Code: ${pinCode}\nImpact: ${accidentContext?.impactGForce || 0}G\nCoordinates: ${lat}, ${lng}\nMap: ${mapsUrl}`;
+    const text = `EMERGENCY SOS - ${contact?.driver_name || 'Driver'}\nAlert: ${alertReason}\nVerification Code: ${pinCode}\nCoordinates: ${lat}, ${lng}\nMap: ${mapsUrl}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -126,7 +133,7 @@ export default function AccidentSosDialog({
             </div>
             <div>
               <p className="text-xs font-bold tracking-wider uppercase opacity-90">
-                {phase === 'dispatched' ? 'Emergency Alert Logged & Active' : 'Collision / Severe Impact Detected'}
+                {phase === 'dispatched' ? 'Emergency Alert Logged & Active' : 'Emergency Help Alert'}
               </p>
               <h1 id="sos-dialog-title" className="text-xl font-bold leading-tight text-text-on-danger">
                 {phase === 'dispatched'
@@ -138,23 +145,15 @@ export default function AccidentSosDialog({
         </div>
 
         <div className="space-y-4 p-6">
-          <div className="grid grid-cols-3 gap-2.5 text-center">
-            <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark p-3">
-              <p className="text-[11px] font-medium text-text-inverse-muted">Impact Force</p>
-              <p className="font-mono mt-0.5 text-lg font-bold text-danger-border">
-                {accidentContext?.impactGForce ?? 0}G
-              </p>
+          <div className="grid grid-cols-2 gap-3 text-center">
+            <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark p-3.5">
+              <p className="text-[11px] font-medium text-text-inverse-muted">Alert Type</p>
+              <p className="mt-1 text-sm font-bold text-text-inverse">{alertReason}</p>
             </div>
-            <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark p-3">
-              <p className="text-[11px] font-medium text-text-inverse-muted">Pre-Impact</p>
+            <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark p-3.5">
+              <p className="text-[11px] font-medium text-text-inverse-muted">Vehicle Speed</p>
               <p className="font-mono mt-0.5 text-lg font-bold text-warning-border">
                 {accidentContext?.speedBeforeKmh ?? 0} <span className="text-xs">km/h</span>
-              </p>
-            </div>
-            <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark p-3">
-              <p className="text-[11px] font-medium text-text-inverse-muted">Trigger</p>
-              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-text-inverse">
-                {accidentContext?.detectionSource?.replace('_', ' ') || 'Sensor'}
               </p>
             </div>
           </div>
