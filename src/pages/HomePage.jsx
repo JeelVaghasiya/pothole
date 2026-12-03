@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
   AlertTriangle,
   Ambulance,
@@ -20,6 +21,9 @@ import {
 } from 'lucide-react';
 import { BrandEmblem, BrandWordmark } from '../components/BrandEmblem';
 import HamburgerNav, { useThemeToggle } from '../components/HamburgerNav';
+import TiltCard from '../components/TiltCard';
+
+gsap.registerPlugin(ScrollTrigger);
 import DriverDashboard from '../components/DriverDashboard';
 import GovAdminDashboard from '../components/GovAdminDashboard';
 import EmergencyDashboard from '../components/EmergencyDashboard';
@@ -174,11 +178,70 @@ export default function HomePage() {
 
     const ctx = gsap.context(() => {
       gsap.from('.ag-hero-item', {
-        y: 16,
+        y: 18,
         opacity: 0,
         duration: 0.55,
         stagger: 0.08,
         ease: 'power3.out',
+      });
+
+      gsap.to('.ag-float-badge', {
+        y: -4,
+        duration: 2.6,
+        stagger: 0.2,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+
+      gsap.from('.ag-showcase-heading', {
+        y: 20,
+        opacity: 0,
+        duration: 0.55,
+        ease: 'power2.out',
+        scrollTrigger: {
+          trigger: '.ag-showcase-heading',
+          start: 'top 95%',
+          once: true,
+        },
+      });
+
+      gsap.from('.ag-showcase-card', {
+        y: 26,
+        opacity: 0,
+        duration: 0.55,
+        stagger: 0.1,
+        ease: 'power2.out',
+        scrollTrigger: {
+          trigger: '.ag-showcase-grid',
+          start: 'top 94%',
+          once: true,
+        },
+      });
+
+      gsap.from('.ag-sdg-left', {
+        x: -22,
+        opacity: 0,
+        duration: 0.55,
+        ease: 'power2.out',
+        scrollTrigger: {
+          trigger: '.ag-sdg-section',
+          start: 'top 94%',
+          once: true,
+        },
+      });
+
+      gsap.from('.ag-quote-item', {
+        x: 24,
+        opacity: 0,
+        duration: 0.5,
+        stagger: 0.1,
+        ease: 'power2.out',
+        scrollTrigger: {
+          trigger: '.ag-sdg-section',
+          start: 'top 92%',
+          once: true,
+        },
       });
     }, landingRef);
 
@@ -362,13 +425,6 @@ export default function HomePage() {
           </a>
 
           <div className="flex items-center gap-2">
-            <a
-              href="#auth-portal"
-              className="hidden h-10 items-center gap-1.5 rounded-full bg-bg-surface/92 px-4 text-xs font-bold text-accent-text shadow-md ring-1 ring-border-subtle backdrop-blur-md transition-transform hover:scale-105 sm:inline-flex"
-            >
-              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-              Account Portal
-            </a>
             <button
               type="button"
               onClick={() => setIsDark((d) => !d)}
@@ -415,7 +471,7 @@ export default function HomePage() {
           <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
             {/* Hero Identity + Value Proposition */}
             <div className="space-y-3 lg:col-span-6 lg:space-y-5">
-              <div className="ag-hero-item inline-flex w-fit items-center gap-2 rounded-full border border-border-dark bg-bg-dark-sunken/60 px-3 py-1 text-[11px] font-semibold text-accent-on-dark backdrop-blur">
+              <div className="ag-hero-item ag-float-badge inline-flex w-fit items-center gap-2 rounded-full border border-border-dark bg-bg-dark-sunken/60 px-3 py-1 text-[11px] font-semibold text-accent-on-dark backdrop-blur">
                 <Radar className="h-3.5 w-3.5" aria-hidden="true" />
                 Real-time Road Radar · Street Navigation · Crash SOS
               </div>
@@ -435,15 +491,15 @@ export default function HomePage() {
               </p>
 
               <div className="ag-hero-item flex flex-wrap gap-2 text-[11px] font-semibold">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border-dark bg-bg-dark-sunken/50 px-3 py-1 text-text-inverse backdrop-blur">
+                <span className="ag-float-badge inline-flex items-center gap-1.5 rounded-full border border-border-dark bg-bg-dark-sunken/50 px-3 py-1 text-text-inverse backdrop-blur">
                   <Navigation className="h-3 w-3 text-accent-on-dark" aria-hidden="true" />
                   100m Alerts
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border-dark bg-bg-dark-sunken/50 px-3 py-1 text-text-inverse backdrop-blur">
+                <span className="ag-float-badge inline-flex items-center gap-1.5 rounded-full border border-border-dark bg-bg-dark-sunken/50 px-3 py-1 text-text-inverse backdrop-blur">
                   <Siren className="h-3 w-3 text-danger-border" aria-hidden="true" />
                   Shake &amp; Crash SOS
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border-dark bg-bg-dark-sunken/50 px-3 py-1 text-text-inverse backdrop-blur">
+                <span className="ag-float-badge inline-flex items-center gap-1.5 rounded-full border border-border-dark bg-bg-dark-sunken/50 px-3 py-1 text-text-inverse backdrop-blur">
                   <ShieldCheck className="h-3 w-3 text-success-border" aria-hidden="true" />
                   Authority &amp; ESV
                 </span>
@@ -459,8 +515,9 @@ export default function HomePage() {
             </div>
 
             {/* Integrated Unified Sign In / Create Account Card (Driver & ESV) */}
-            <div id="auth-portal" className="ag-hero-item lg:col-span-6">
-              <div className="rounded-2xl border border-border-subtle bg-bg-surface/96 p-4 text-text-primary shadow-2xl backdrop-blur-md sm:p-6">
+            <div id="auth-portal" className="ag-hero-item antigravity-perspective lg:col-span-6">
+              <TiltCard maxTilt={3} className="w-full">
+                <div className="rounded-2xl border border-border-subtle bg-bg-surface/96 p-4 text-text-primary shadow-2xl backdrop-blur-md sm:p-6">
                 <div
                   role="tablist"
                   aria-label="Account mode"
@@ -887,7 +944,8 @@ export default function HomePage() {
                       : 'Drivers, Authorities, ESV Units, and Admin sign in here.'}
                   </p>
                 </form>
-              </div>
+                </div>
+              </TiltCard>
             </div>
           </div>
         </div>
@@ -896,7 +954,7 @@ export default function HomePage() {
       {/* RIVERPULSE-STYLE OPERATIONS GALLERY SECTION */}
       <section id="operations" className="bg-bg-page py-14 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mb-8 sm:mb-10">
+          <div className="ag-showcase-heading mb-8 sm:mb-10">
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-accent-aqua">
               Road Safety Telemetry
             </p>
@@ -909,44 +967,43 @@ export default function HomePage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="ag-showcase-grid antigravity-perspective grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {SHOWCASE_CARDS.map((card) => (
-              <article
-                key={card.id}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-bg-surface shadow-md transition-shadow hover:shadow-xl"
-              >
-                <div className="relative aspect-[4/3] overflow-hidden">
-                  <img
-                    src={card.image}
-                    alt={card.title}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-1/2"
-                    style={{
-                      background: 'linear-gradient(to top, rgba(6,18,32,0.82), transparent)',
-                    }}
-                  />
-                  <span className="absolute top-3 right-3 rounded-full bg-accent-aqua px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-text-on-accent shadow-sm">
-                    {card.badge}
-                  </span>
-                  <div className="absolute bottom-3 left-3 text-text-inverse">
-                    <p className="text-[10px] font-semibold uppercase tracking-widest text-text-inverse-muted">
-                      {card.region}
-                    </p>
-                    <h3 className="text-base font-bold leading-tight">{card.title}</h3>
+              <TiltCard key={card.id} maxTilt={4.5} className="ag-showcase-card flex h-full flex-col">
+                <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border-subtle bg-bg-surface shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
+                  <div className="relative aspect-[4/3] overflow-hidden">
+                    <img
+                      src={card.image}
+                      alt={card.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-1/2"
+                      style={{
+                        background: 'linear-gradient(to top, rgba(6,18,32,0.82), transparent)',
+                      }}
+                    />
+                    <span className="ag-subtle-float absolute top-3 right-3 rounded-full bg-accent-aqua px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-text-on-accent shadow-sm">
+                      {card.badge}
+                    </span>
+                    <div className="absolute bottom-3 left-3 text-text-inverse">
+                      <p className="text-[10px] font-semibold uppercase tracking-widest text-text-inverse-muted">
+                        {card.region}
+                      </p>
+                      <h3 className="text-base font-bold leading-tight">{card.title}</h3>
+                    </div>
                   </div>
-                </div>
-                <div className="flex flex-1 flex-col justify-between p-4 text-xs leading-relaxed text-text-secondary sm:p-5 sm:text-sm">
-                  <p className="mb-3">{card.description}</p>
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent-text">
-                    <Radar className="h-3.5 w-3.5 text-accent-aqua" aria-hidden="true" />
-                    <span>{card.footer}</span>
+                  <div className="flex flex-1 flex-col justify-between p-4 text-xs leading-relaxed text-text-secondary sm:p-5 sm:text-sm">
+                    <p className="mb-3">{card.description}</p>
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent-text">
+                      <Radar className="h-3.5 w-3.5 text-accent-aqua" aria-hidden="true" />
+                      <span>{card.footer}</span>
+                    </div>
                   </div>
-                </div>
-              </article>
+                </article>
+              </TiltCard>
             ))}
           </div>
         </div>
@@ -955,7 +1012,7 @@ export default function HomePage() {
       {/* DEEP RIVER-BLUE SDG 11 SECTION WITH RADIAL AQUA GLOW (RiverPulse aesthetic) */}
       <section
         aria-label="UN Sustainable Development Goals and Quotes"
-        className="relative overflow-hidden bg-bg-dark py-16 text-text-inverse sm:py-24"
+        className="ag-sdg-section relative overflow-hidden bg-bg-dark py-16 text-text-inverse sm:py-24"
       >
         <div
           aria-hidden="true"
@@ -967,7 +1024,7 @@ export default function HomePage() {
         />
 
         <div className="relative mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 sm:px-6 lg:grid-cols-12">
-          <div className="space-y-5 lg:col-span-5">
+          <div className="ag-sdg-left space-y-5 lg:col-span-5">
             <div className="inline-flex h-14 w-14 items-center justify-center rounded-xl bg-accent-aqua text-2xl font-extrabold text-text-on-accent shadow-md">
               11
             </div>
@@ -993,7 +1050,7 @@ export default function HomePage() {
             {QUOTES.map((q) => (
               <blockquote
                 key={q.author}
-                className="relative rounded-xl border border-border-dark bg-bg-dark-sunken/50 p-5 pl-12 backdrop-blur"
+                className="ag-quote-item relative rounded-xl border border-border-dark bg-bg-dark-sunken/50 p-5 pl-12 backdrop-blur transition-transform duration-300 hover:-translate-y-0.5 hover:border-accent-aqua/60"
               >
                 <Quote
                   className="absolute top-5 left-4 h-5 w-5 text-accent-on-dark"
@@ -1007,26 +1064,27 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ACADEMIC DISCLAIMER CARD (RiverPulse Disclaimer aesthetic) */}
-      <section className="border-t border-separator bg-bg-sunken px-4 py-10 sm:px-6">
-        <div className="mx-auto max-w-4xl">
-          <div className="rounded-2xl border border-danger-border bg-bg-surface p-5 shadow-sm sm:p-6">
-            <div className="mb-3 flex items-center gap-2.5">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-danger-text" aria-hidden="true" />
-              <h3 className="text-base font-bold text-danger-text">Academic Disclaimer</h3>
-            </div>
-            <p className="text-xs leading-relaxed text-text-secondary sm:text-sm">
-              &quot;This website has been developed solely for academic and demonstration purposes as part of
-              a college project. It is an independent platform and is not affiliated with, endorsed by,
-              authorized by, or associated with any government agency, organization, or third-party
-              authority. The website does not impersonate, manipulate, alter, steal, or unlawfully access
-              any government portal, database, or information system. Any data displayed is either
-              collected through the project&apos;s own monitoring system, obtained from publicly available
-              sources, or simulated for educational purposes. This project is intended exclusively for
-              research, learning, and innovation and should not be considered an official source of
-              information.&quot;
-            </p>
+      {/* ACADEMIC DISCLAIMER BAND (Spread across full bottom width) */}
+      <section
+        aria-label="Academic Disclaimer"
+        className="w-full border-t border-danger-border/45 bg-bg-surface px-4 py-8 sm:px-8 lg:px-14"
+      >
+        <div className="w-full">
+          <div className="mb-2.5 flex items-center gap-2.5">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-danger-text" aria-hidden="true" />
+            <h3 className="text-base font-bold text-danger-text">Academic Disclaimer</h3>
           </div>
+          <p className="w-full text-xs leading-relaxed text-text-secondary sm:text-sm">
+            &quot;This website has been developed solely for academic and demonstration purposes as part of
+            a college project. It is an independent platform and is not affiliated with, endorsed by,
+            authorized by, or associated with any government agency, organization, or third-party
+            authority. The website does not impersonate, manipulate, alter, steal, or unlawfully access
+            any government portal, database, or information system. Any data displayed is either
+            collected through the project&apos;s own monitoring system, obtained from publicly available
+            sources, or simulated for educational purposes. This project is intended exclusively for
+            research, learning, and innovation and should not be considered an official source of
+            information.&quot;
+          </p>
         </div>
       </section>
 

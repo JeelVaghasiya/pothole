@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Menu,
   X,
   Navigation,
   UserCircle,
@@ -93,12 +92,28 @@ export default function HamburgerNav({ session, activeSection, onSelectSection, 
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={() => setDrawerOpen((o) => !o)}
               aria-expanded={drawerOpen}
               aria-label="Open navigation menu"
-              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-bg-surface text-text-primary shadow-sm transition-transform hover:scale-105 hover:bg-bg-sunken sm:h-11 sm:w-11"
+              className="group flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-bg-surface text-text-primary shadow-sm transition-transform hover:scale-105 hover:bg-bg-sunken sm:h-11 sm:w-11"
             >
-              <Menu className="h-5 w-5" aria-hidden="true" />
+              <span className="flex h-4 w-4.5 flex-col justify-between" aria-hidden="true">
+                <span
+                  className={`block h-0.5 w-full rounded-full bg-current transition-all duration-300 ease-out ${
+                    drawerOpen ? 'translate-y-[7px] rotate-45' : ''
+                  }`}
+                />
+                <span
+                  className={`block h-0.5 w-full rounded-full bg-current transition-all duration-200 ${
+                    drawerOpen ? 'scale-x-0 opacity-0' : 'opacity-100'
+                  }`}
+                />
+                <span
+                  className={`block h-0.5 w-full rounded-full bg-current transition-all duration-300 ease-out ${
+                    drawerOpen ? '-translate-y-[7px] -rotate-45' : ''
+                  }`}
+                />
+              </span>
             </button>
 
             <div className="flex min-w-0 items-center gap-2">
@@ -172,13 +187,13 @@ export default function HamburgerNav({ session, activeSection, onSelectSection, 
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
           <div
-            className="fixed inset-0 bg-bg-dark-sunken/70 backdrop-blur-sm"
+            className="drawer-backdrop-in fixed inset-0 bg-bg-dark-sunken/70 backdrop-blur-sm"
             onClick={() => setDrawerOpen(false)}
             aria-hidden="true"
           />
           <aside
             aria-label="Hamburger menu"
-            className="relative z-10 flex h-full w-80 max-w-[88vw] flex-col justify-between bg-bg-dark p-6 text-text-inverse shadow-2xl"
+            className="drawer-panel-in relative z-10 flex h-full w-80 max-w-[88vw] flex-col justify-between bg-bg-dark p-6 text-text-inverse shadow-2xl"
           >
             <div>
               <div className="flex items-center justify-between border-b border-border-dark-subtle pb-4">

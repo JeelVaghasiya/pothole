@@ -313,6 +313,50 @@ dialog[open] {
   animation: pulseRing 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+@keyframes subtleFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.ag-subtle-float {
+  animation: subtleFloat 4.4s ease-in-out infinite;
+}
+
+@keyframes drawerBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes drawerPanelIn {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+    clip-path: circle(8% at 2.25rem 2.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+    clip-path: circle(155% at 2.25rem 2.25rem);
+  }
+}
+
+.drawer-backdrop-in {
+  animation: drawerBackdropIn 220ms ease-out forwards;
+}
+
+.drawer-panel-in {
+  animation: drawerPanelIn 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* Clean custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
