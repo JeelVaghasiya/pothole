@@ -20,6 +20,15 @@ const TILE_LAYERS = {
   },
 };
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function createPotholeDivIcon(pothole, isPrimaryTarget = false, isSelected = false) {
   const isResolved = pothole.status === 'resolved';
   const meta = SEVERITY_META[pothole.severity] || SEVERITY_META.moderate;
@@ -147,9 +156,13 @@ export default function LeafletMap({
   const navLineRef = useRef(null);
   const interactiveClickRef = useRef(onMapClick);
   const interactiveModeRef = useRef(interactiveAddMode);
+  const onSelectPotholeRef = useRef(onSelectPothole);
+  const onDraftDragEndRef = useRef(onDraftDragEnd);
 
   interactiveClickRef.current = onMapClick;
   interactiveModeRef.current = interactiveAddMode;
+  onSelectPotholeRef.current = onSelectPothole;
+  onDraftDragEndRef.current = onDraftDragEnd;
 
   // Initialize Leaflet map instance once
   useEffect(() => {
@@ -194,7 +207,20 @@ export default function LeafletMap({
     destLayerRef.current = destLayer;
     accidentLayerRef.current = accidentLayer;
 
+    // Fix gray / cropped map tiles after mobile keyboard, drawer, or section switches
+    const refreshSize = () => {
+      if (mapRef.current) mapRef.current.invalidateSize();
+    };
+    const resizeTimer = setTimeout(refreshSize, 120);
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+      ro = new ResizeObserver(refreshSize);
+      ro.observe(containerRef.current);
+    }
+
     return () => {
+      clearTimeout(resizeTimer);
+      ro?.disconnect();
       map.remove();
       mapRef.current = null;
     };
@@ -269,21 +295,21 @@ export default function LeafletMap({
       marker.bindPopup(
         `<div style="min-width:190px;font-family:'Fira Sans',sans-serif;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
-            <span style="font-size:10px;font-weight:700;text-transform:uppercase;padding:2px 6px;border-radius:999px;background:${meta.badgeHex}22;color:${meta.color};">${meta.label}</span>
-            <span style="font-size:10px;font-weight:600;color:${statusMeta.color};">${statusMeta.label}</span>
+            <span style="font-size:10px;font-weight:700;text-transform:uppercase;padding:2px 6px;border-radius:999px;background:${meta.badgeHex}22;color:${meta.color};">${escapeHtml(meta.label)}</span>
+            <span style="font-size:10px;font-weight:600;color:${statusMeta.color};">${escapeHtml(statusMeta.label)}</span>
           </div>
-          <div style="font-weight:700;font-size:13px;color:#0f1317;">${pothole.title}</div>
-          <div style="font-size:11px;color:#373d42;margin-top:2px;">${pothole.road_name}</div>
+          <div style="font-weight:700;font-size:13px;color:#0f1317;">${escapeHtml(pothole.title)}</div>
+          <div style="font-size:11px;color:#373d42;margin-top:2px;">${escapeHtml(pothole.road_name)}</div>
           <div style="margin-top:6px;padding-top:6px;border-top:1px solid #dde2e7;font-size:11px;display:flex;justify-content:space-between;">
             <span>Max Safe Speed:</span>
-            <strong style="color:#b90018;">${pothole.recommended_speed_kmh} km/h</strong>
+            <strong style="color:#b90018;">${Number(pothole.recommended_speed_kmh) || 25} km/h</strong>
           </div>
           ${distanceSnippet}
         </div>`
       );
 
       marker.on('click', () => {
-        if (onSelectPothole) onSelectPothole(pothole);
+        if (onSelectPotholeRef.current) onSelectPotholeRef.current(pothole);
       });
 
       marker.addTo(layer);
@@ -372,16 +398,16 @@ export default function LeafletMap({
       zIndexOffset: 700,
     });
 
-    if (onDraftDragEnd) {
+    if (onDraftDragEndRef.current) {
       marker.on('dragend', (e) => {
         const pos = e.target.getLatLng();
-        onDraftDragEnd(Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6)));
+        onDraftDragEndRef.current?.(Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6)));
       });
     }
 
     marker.bindTooltip('New Pothole Pin (Drag to adjust)', { direction: 'top', offset: [0, -32] });
     marker.addTo(layer);
-  }, [draftPin, onDraftDragEnd]);
+  }, [draftPin]);
 
   // Render destination marker & active navigation path
   useEffect(() => {
@@ -444,9 +470,9 @@ export default function LeafletMap({
         .bindPopup(
           `<div style="font-family:'Fira Sans',sans-serif;min-width:170px;">
             <div style="font-weight:700;color:#b90018;font-size:12px;">ACCIDENT SOS ALERT</div>
-            <div style="font-size:12px;margin-top:3px;">Driver: <b>${acc.driver_name}</b></div>
-            <div style="font-size:11px;color:#373d42;">Impact: ${acc.impact_g_force}G · Speed: ${acc.speed_before_kmh} km/h</div>
-            <div style="font-size:11px;color:#373d42;margin-top:2px;">Contact: ${acc.emergency_contact_name} (${acc.emergency_contact_phone})</div>
+            <div style="font-size:12px;margin-top:3px;">Driver: <b>${escapeHtml(acc.driver_name)}</b></div>
+            <div style="font-size:11px;color:#373d42;">Impact: ${Number(acc.impact_g_force) || 0}G · Speed: ${Number(acc.speed_before_kmh) || 0} km/h</div>
+            <div style="font-size:11px;color:#373d42;margin-top:2px;">Contact: ${escapeHtml(acc.emergency_contact_name)} (${escapeHtml(acc.emergency_contact_phone)})</div>
           </div>`
         )
         .addTo(layer);

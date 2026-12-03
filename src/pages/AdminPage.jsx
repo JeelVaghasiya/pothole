@@ -31,6 +31,7 @@ import AdminDeleteDialog from '../components/AdminDeleteDialog';
 import UserRolesPanel from '../components/UserRolesPanel';
 import ToastRegion from '../components/ToastRegion';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { requestCurrentGps } from '../lib/gps';
 import { SEVERITY_META, STATUS_META } from '../lib/geo';
 import {
   createPothole,
@@ -400,25 +401,16 @@ export default function AdminPage() {
     }
   };
 
-  const handleCenterMyGps = () => {
-    if (!('geolocation' in navigator)) {
-      pushToast({ type: 'warning', title: 'GPS Unavailable', message: 'Browser geolocation not supported.' });
-      return;
+  const handleCenterMyGps = async () => {
+    try {
+      const gps = await requestCurrentGps();
+      setDraftPin({ lat: gps.lat, lng: gps.lng });
+      setForm((prev) => ({ ...prev, latitude: gps.lat, longitude: gps.lng }));
+      setFlyToTarget({ lat: gps.lat, lng: gps.lng, zoom: 16, ts: Date.now() });
+      pushToast({ type: 'success', title: 'Map Centered', message: `${gps.lat}, ${gps.lng}` });
+    } catch (err) {
+      pushToast({ type: 'error', title: 'GPS Error', message: err?.message });
     }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        setDraftPin({ lat, lng });
-        setForm((prev) => ({ ...prev, latitude: lat, longitude: lng }));
-        setFlyToTarget({ lat, lng, zoom: 16, ts: Date.now() });
-        pushToast({ type: 'success', title: 'Map Centered', message: `${lat}, ${lng}` });
-      },
-      (err) => {
-        pushToast({ type: 'error', title: 'GPS Error', message: err.message });
-      },
-      { enableHighAccuracy: true }
-    );
   };
 
   const handleSeedHere = async () => {

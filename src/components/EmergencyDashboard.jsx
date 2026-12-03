@@ -4,6 +4,7 @@ import {
   Ambulance,
   CheckCircle2,
   KeyRound,
+  LocateFixed,
   MapPin,
   PhoneCall,
   RefreshCw,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import LeafletMap from './LeafletMap';
 import TiltCard from './TiltCard';
+import { requestCurrentGps } from '../lib/gps';
 import {
   DEFAULT_COORDS,
   fetchAccidents,
@@ -32,7 +34,7 @@ const STATUS_BADGE = {
   false_alarm: 'bg-bg-sunken text-text-secondary border-border-default',
 };
 
-export default function EmergencyDashboard({ session, activeSection, pushToast }) {
+export default function EmergencyDashboard({ session, activeSection, onChangeSection, pushToast }) {
   const [accidents, setAccidents] = useState([]);
   const [potholes, setPotholes] = useState([]);
   const [stationLocation, setStationLocation] = useState({
@@ -141,25 +143,45 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
     }
   };
 
+  const handleRefreshStationGps = async () => {
+    try {
+      const gps = await requestCurrentGps();
+      setStationLocation({
+        lat: gps.lat,
+        lng: gps.lng,
+        heading: 0,
+        accuracy: gps.accuracy || 40,
+      });
+      setFlyToTarget({ lat: gps.lat, lng: gps.lng, zoom: 15, ts: Date.now() });
+      pushToast({ type: 'success', title: 'Unit GPS Updated', message: `${gps.lat}, ${gps.lng}` });
+    } catch (err) {
+      pushToast({ type: 'warning', title: 'GPS Unavailable', message: err?.message });
+    }
+  };
+
   const handleSimulateIncomingSos = async () => {
-    const created = await reportAccident({
-      latitude: stationLocation.lat + 0.0021,
-      longitude: stationLocation.lng + 0.0016,
-      impact_g_force: 4.6,
-      speed_before_kmh: 54,
-      detection_source: 'simulation',
-      status: 'active_sos',
-      emergency_contact_name: session?.full_name || 'EMS Control Room',
-      emergency_contact_phone: session?.phone || '112',
-      driver_name: `${session?.station_name || 'EMS Station'} Dispatch Drill`,
-      dispatch_notes: 'Emergency Services dispatch drill.',
-    });
-    await loadData();
-    pushToast({
-      type: 'warning',
-      title: `Incoming SOS Alert (PIN: ${created.verification_code})`,
-      message: 'Verify the 4-digit PIN below to accept dispatch.',
-    });
+    try {
+      const created = await reportAccident({
+        latitude: stationLocation.lat + 0.0021,
+        longitude: stationLocation.lng + 0.0016,
+        impact_g_force: 4.6,
+        speed_before_kmh: 54,
+        detection_source: 'simulation',
+        status: 'active_sos',
+        emergency_contact_name: session?.full_name || 'EMS Control Room',
+        emergency_contact_phone: session?.phone || '112',
+        driver_name: `${session?.station_name || 'EMS Station'} Dispatch Drill`,
+        dispatch_notes: 'Emergency Services dispatch drill.',
+      });
+      await loadData();
+      pushToast({
+        type: 'warning',
+        title: `Incoming SOS Alert (PIN: ${created.verification_code})`,
+        message: 'Verify the 4-digit PIN below to accept dispatch.',
+      });
+    } catch (err) {
+      pushToast({ type: 'error', title: 'Drill Failed', message: err?.message });
+    }
   };
 
   return (
@@ -180,6 +202,14 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRefreshStationGps}
+            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
+          >
+            <LocateFixed className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
+            My GPS
+          </button>
           <button
             type="button"
             onClick={handleSimulateIncomingSos}
@@ -335,22 +365,27 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
 
                   <button
                     type="button"
-                    onClick={() =>
-                      setFlyToTarget({ lat: item.latitude, lng: item.longitude, zoom: 17, ts: Date.now() })
-                    }
+                    onClick={() => {
+                      if (activeSection === 'cases') {
+                        onChangeSection?.('alerts');
+                      }
+                      setFlyToTarget({ lat: item.latitude, lng: item.longitude, zoom: 17, ts: Date.now() });
+                    }}
                     className="flex h-10 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
                   >
                     <MapPin className="h-3.5 w-3.5 text-danger-text" aria-hidden="true" />
                     Locate
                   </button>
 
-                  <a
-                    href={`tel:${String(item.emergency_contact_phone).replace(/[^\d+]/g, '')}`}
-                    className="flex h-10 items-center gap-1 rounded-xl bg-danger-solid px-3 text-xs font-bold text-text-on-danger hover:bg-danger-solid-hover"
-                  >
-                    <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-                    Call
-                  </a>
+                  {String(item.emergency_contact_phone || '').replace(/[^\d+]/g, '') && (
+                    <a
+                      href={`tel:${String(item.emergency_contact_phone).replace(/[^\d+]/g, '')}`}
+                      className="flex h-10 items-center gap-1 rounded-xl bg-danger-solid px-3 text-xs font-bold text-text-on-danger hover:bg-danger-solid-hover"
+                    >
+                      <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
+                      Call
+                    </a>
+                  )}
 
                   <select
                     aria-label={`Update status for ${item.driver_name}`}

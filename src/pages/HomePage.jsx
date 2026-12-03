@@ -254,6 +254,7 @@ export default function HomePage() {
           <EmergencyDashboard
             session={session}
             activeSection={activeSection}
+            onChangeSection={setActiveSection}
             pushToast={pushToast}
           />
         )}

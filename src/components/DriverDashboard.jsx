@@ -25,10 +25,12 @@ import {
   UserCircle,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import LeafletMap from './LeafletMap';
 import AccidentSosDialog from './AccidentSosDialog';
 import { useDriverTelemetry } from '../hooks/useDriverTelemetry';
+import { requestCurrentGps } from '../lib/gps';
 import {
   createPothole,
   DEFAULT_SETTINGS,
@@ -106,8 +108,12 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
   const [coordLookup, setCoordLookup] = useState({ lat: '23.023800', lng: '72.572900', label: 'Protected Contact' });
   const [shieldCodeInput, setShieldCodeInput] = useState('');
   const [shieldVerifiedResult, setShieldVerifiedResult] = useState(null);
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [reportFlyTarget, setReportFlyTarget] = useState(null);
+  const [shieldFlyTarget, setShieldFlyTarget] = useState(null);
 
   const lastSpokenRef = React.useRef({ id: null, time: 0 });
+  const shieldCoordTouchedRef = React.useRef(false);
 
   const loadAll = useCallback(async () => {
     try {
@@ -116,7 +122,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
         fetchAccidents(),
         getSystemSettings(),
         getEmergencyContact(session?.account_key),
-        fetchShieldLinks(),
+        fetchShieldLinks(session?.account_key),
       ]);
       setPotholes(ph);
       setAccidents(acc);
@@ -163,12 +169,27 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
   });
 
   useEffect(() => {
-    setReportForm((prev) => ({
-      ...prev,
-      latitude: Number(telemetry.location.lat.toFixed(6)),
-      longitude: Number(telemetry.location.lng.toFixed(6)),
-    }));
+    if (activeSection === 'report') {
+      const lat = Number(telemetry.location.lat.toFixed(6));
+      const lng = Number(telemetry.location.lng.toFixed(6));
+      setReportForm((prev) => ({
+        ...prev,
+        latitude: lat,
+        longitude: lng,
+      }));
+      setReportFlyTarget({ lat, lng, zoom: 16, ts: Date.now() });
+    }
   }, [activeSection === 'report']);
+
+  useEffect(() => {
+    if (telemetry.gpsStatus === 'live' && !shieldCoordTouchedRef.current) {
+      setCoordLookup((c) => ({
+        ...c,
+        lat: telemetry.location.lat.toFixed(6),
+        lng: telemetry.location.lng.toFixed(6),
+      }));
+    }
+  }, [telemetry.gpsStatus, telemetry.location.lat, telemetry.location.lng]);
 
   const hazardEval = useMemo(() => {
     return evaluateHazardsAhead({
@@ -308,18 +329,86 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
       pushToast({ type: 'warning', title: 'Missing Details', message: 'Enter contact name and phone.' });
       return;
     }
-    const saved = await saveShieldLink({
-      owner_name: session?.full_name || 'Driver',
-      owner_phone: session?.phone || '',
-      ...shieldContactForm,
-    });
-    setShieldLinks((prev) => [saved, ...prev]);
-    setShieldContactForm({ contact_name: '', contact_phone: '', shared_lat: '', shared_lng: '' });
-    pushToast({
-      type: 'success',
-      title: 'Mutual Shield Contact Added',
-      message: `${saved.contact_name} can now verify your alerts and share coordinates.`,
-    });
+    try {
+      const saved = await saveShieldLink(
+        {
+          owner_name: session?.full_name || 'Driver',
+          owner_phone: session?.phone || '',
+          ...shieldContactForm,
+        },
+        session?.account_key
+      );
+      setShieldLinks((prev) => [saved, ...prev]);
+      setShieldContactForm({ contact_name: '', contact_phone: '', shared_lat: '', shared_lng: '' });
+      pushToast({
+        type: 'success',
+        title: 'Mutual Shield Contact Added',
+        message: `${saved.contact_name} can now verify your alerts and share coordinates.`,
+      });
+    } catch (err) {
+      pushToast({ type: 'error', title: 'Save Failed', message: err?.message });
+    }
+  };
+
+  const handleRequestReportGps = async () => {
+    setLocatingGps(true);
+    try {
+      const gps = await requestCurrentGps();
+      telemetry.setLocation((prev) => ({
+        ...prev,
+        lat: gps.lat,
+        lng: gps.lng,
+        accuracy: gps.accuracy,
+        source: 'gps',
+        timestamp: Date.now(),
+      }));
+      setReportForm((p) => ({
+        ...p,
+        latitude: gps.lat,
+        longitude: gps.lng,
+      }));
+      setReportFlyTarget({ lat: gps.lat, lng: gps.lng, zoom: 17, ts: Date.now() });
+      pushToast({
+        type: 'success',
+        title: 'GPS Location Locked',
+        message: `${gps.lat}, ${gps.lng} (±${gps.accuracy}m)`,
+      });
+    } catch (err) {
+      pushToast({
+        type: 'warning',
+        title: 'GPS Unavailable',
+        message: err?.message || 'Tap or drag the map pin manually.',
+      });
+    } finally {
+      setLocatingGps(false);
+    }
+  };
+
+  const handleRequestShieldGps = async () => {
+    setLocatingGps(true);
+    try {
+      const gps = await requestCurrentGps();
+      shieldCoordTouchedRef.current = true;
+      setCoordLookup((c) => ({
+        ...c,
+        lat: gps.lat.toFixed(6),
+        lng: gps.lng.toFixed(6),
+      }));
+      setShieldFlyTarget({ lat: gps.lat, lng: gps.lng, zoom: 16, ts: Date.now() });
+      pushToast({
+        type: 'success',
+        title: 'Shield GPS Centered',
+        message: `${gps.lat}, ${gps.lng}`,
+      });
+    } catch (err) {
+      pushToast({
+        type: 'warning',
+        title: 'GPS Unavailable',
+        message: err?.message || 'Tap the map or enter coordinates manually.',
+      });
+    } finally {
+      setLocatingGps(false);
+    }
   };
 
   const handleVerifyShieldCode = async (e) => {
@@ -343,25 +432,29 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
   };
 
   const handleCreateShieldTestIncident = async () => {
-    const saved = await reportAccident({
-      latitude: Number(coordLookup.lat) || telemetry.location.lat,
-      longitude: Number(coordLookup.lng) || telemetry.location.lng,
-      impact_g_force: 4.1,
-      speed_before_kmh: 44,
-      detection_source: 'simulation',
-      status: 'active_sos',
-      emergency_contact_name: contact.primary_name?.trim() || 'Emergency Helpline',
-      emergency_contact_phone: contact.primary_phone?.trim() || '112',
-      driver_name: session?.full_name || 'Driver',
-      dispatch_notes: 'Shield emergency location alert.',
-    });
-    await loadAll();
-    setShieldCodeInput(saved.verification_code);
-    pushToast({
-      type: 'warning',
-      title: `Alert Code Sent: ${saved.verification_code}`,
-      message: 'Enter this code below to unlock & share location with Emergency Services.',
-    });
+    try {
+      const saved = await reportAccident({
+        latitude: Number(coordLookup.lat) || telemetry.location.lat,
+        longitude: Number(coordLookup.lng) || telemetry.location.lng,
+        impact_g_force: 4.1,
+        speed_before_kmh: 44,
+        detection_source: 'simulation',
+        status: 'active_sos',
+        emergency_contact_name: contact.primary_name?.trim() || 'Emergency Helpline',
+        emergency_contact_phone: contact.primary_phone?.trim() || '112',
+        driver_name: session?.full_name || 'Driver',
+        dispatch_notes: 'Shield emergency location alert.',
+      });
+      await loadAll();
+      setShieldCodeInput(saved.verification_code);
+      pushToast({
+        type: 'warning',
+        title: `Alert Code Sent: ${saved.verification_code}`,
+        message: 'Enter this code below to unlock & share location with Emergency Services.',
+      });
+    } catch (err) {
+      pushToast({ type: 'error', title: 'Alert Error', message: err?.message });
+    }
   };
 
   const distanceToDestination = destination
@@ -434,7 +527,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
               {destination && (
                 <>
                   <div className="h-6 w-px bg-separator sm:h-7" />
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     <Flag className="h-3.5 w-3.5 text-success-text sm:h-4 sm:w-4" aria-hidden="true" />
                     <div>
                       <p className="text-[9px] font-bold uppercase text-success-text sm:text-[10px]">Dest</p>
@@ -442,6 +535,14 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                         {formatDistance(distanceToDestination)}
                       </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setDestination(null)}
+                      aria-label="Clear selected destination"
+                      className="ml-0.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-text-muted hover:bg-bg-sunken hover:text-text-primary"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                   </div>
                 </>
               )}
@@ -631,14 +732,21 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
 
               <button
                 type="button"
-                onClick={() => {
-                  telemetry.recenterToGps();
+                onClick={async () => {
+                  const res = await telemetry.recenterToGps();
                   setFlyToTarget({
-                    lat: telemetry.location.lat,
-                    lng: telemetry.location.lng,
+                    lat: res.lat,
+                    lng: res.lng,
                     zoom: 16,
                     ts: Date.now(),
                   });
+                  if (!res.ok && res.error) {
+                    pushToast({
+                      type: 'warning',
+                      title: 'GPS Unavailable',
+                      message: res.error,
+                    });
+                  }
                 }}
                 aria-label="Recenter map to GPS"
                 className="flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border border-border-default bg-bg-surface px-2 text-[11px] font-semibold whitespace-nowrap text-text-primary hover:bg-bg-sunken sm:h-11 sm:px-3 sm:text-xs"
@@ -769,14 +877,14 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
               </div>
               <div>
                 <label htmlFor="prof-email" className="mb-1 block text-xs font-semibold text-text-secondary">
-                  Email Address
+                  Registered Email (Login ID)
                 </label>
                 <input
                   id="prof-email"
                   type="email"
+                  readOnly
                   value={profileForm.email}
-                  onChange={(e) => setProfileForm((p) => ({ ...p, email: e.target.value }))}
-                  className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2 text-sm text-text-primary"
+                  className="min-h-11 w-full rounded-xl border border-border-subtle bg-bg-sunken px-3.5 py-2 text-sm text-text-muted"
                 />
               </div>
               <div>
@@ -932,21 +1040,16 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
           <div className="glass-panel-strong overflow-hidden rounded-3xl lg:col-span-6">
             <div className="flex items-center justify-between border-b border-separator px-4 py-3">
               <span className="text-xs font-bold text-text-secondary">
-                Tap map to pin pothole location
+                Tap or drag pin on map
               </span>
               <button
                 type="button"
-                onClick={() =>
-                  setReportForm((p) => ({
-                    ...p,
-                    latitude: Number(telemetry.location.lat.toFixed(6)),
-                    longitude: Number(telemetry.location.lng.toFixed(6)),
-                  }))
-                }
-                className="flex min-h-9 cursor-pointer items-center gap-1 rounded-lg border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
+                disabled={locatingGps}
+                onClick={handleRequestReportGps}
+                className="flex min-h-9 cursor-pointer items-center gap-1 rounded-lg border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken disabled:opacity-60"
               >
-                <LocateFixed className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
-                Use My GPS
+                <LocateFixed className={`h-3.5 w-3.5 text-accent-text ${locatingGps ? 'animate-spin' : ''}`} aria-hidden="true" />
+                {locatingGps ? 'Locating...' : 'Use My GPS'}
               </button>
             </div>
             <div className="h-[260px] w-full sm:h-[380px]">
@@ -954,9 +1057,12 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                 center={[reportForm.latitude, reportForm.longitude]}
                 zoom={15}
                 potholes={potholes}
+                userLocation={telemetry.location}
                 interactiveAddMode={true}
                 draftPin={{ lat: reportForm.latitude, lng: reportForm.longitude }}
                 onMapClick={(lat, lng) => setReportForm((p) => ({ ...p, latitude: lat, longitude: lng }))}
+                onDraftDragEnd={(lat, lng) => setReportForm((p) => ({ ...p, latitude: lat, longitude: lng }))}
+                flyToTarget={reportFlyTarget}
               />
             </div>
           </div>
@@ -1022,7 +1128,10 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                     type="number"
                     step="0.000001"
                     value={reportForm.latitude}
-                    onChange={(e) => setReportForm((p) => ({ ...p, latitude: Number(e.target.value) }))}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (Number.isFinite(val)) setReportForm((p) => ({ ...p, latitude: val }));
+                    }}
                     className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-xs text-text-primary"
                   />
                 </div>
@@ -1035,7 +1144,10 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                     type="number"
                     step="0.000001"
                     value={reportForm.longitude}
-                    onChange={(e) => setReportForm((p) => ({ ...p, longitude: Number(e.target.value) }))}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (Number.isFinite(val)) setReportForm((p) => ({ ...p, longitude: val }));
+                    }}
                     className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-xs text-text-primary"
                   />
                 </div>
@@ -1169,7 +1281,10 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                     type="number"
                     step="0.000001"
                     value={coordLookup.lat}
-                    onChange={(e) => setCoordLookup((c) => ({ ...c, lat: e.target.value }))}
+                    onChange={(e) => {
+                      shieldCoordTouchedRef.current = true;
+                      setCoordLookup((c) => ({ ...c, lat: e.target.value }));
+                    }}
                     className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-xs text-text-primary"
                   />
                 </div>
@@ -1182,19 +1297,33 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                     type="number"
                     step="0.000001"
                     value={coordLookup.lng}
-                    onChange={(e) => setCoordLookup((c) => ({ ...c, lng: e.target.value }))}
+                    onChange={(e) => {
+                      shieldCoordTouchedRef.current = true;
+                      setCoordLookup((c) => ({ ...c, lng: e.target.value }));
+                    }}
                     className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-xs text-text-primary"
                   />
                 </div>
               </div>
 
-              <button
-                type="submit"
-                className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent hover:bg-accent-solid-hover"
-              >
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                Verify Code &amp; Share Location with Emergency Services
-              </button>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <button
+                  type="button"
+                  disabled={locatingGps}
+                  onClick={handleRequestShieldGps}
+                  className="flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-bold text-text-primary hover:bg-bg-sunken disabled:opacity-60"
+                >
+                  <LocateFixed className={`h-4 w-4 text-accent-text ${locatingGps ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  {locatingGps ? 'Locating...' : 'Use My GPS'}
+                </button>
+                <button
+                  type="submit"
+                  className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent hover:bg-accent-solid-hover sm:col-span-2"
+                >
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  Verify Code &amp; Share Location with Emergency Services
+                </button>
+              </div>
             </form>
 
             {shieldVerifiedResult && (
@@ -1224,10 +1353,21 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                 <LeafletMap
                   center={[Number(coordLookup.lat) || 23.0225, Number(coordLookup.lng) || 72.5714]}
                   zoom={15}
+                  userLocation={telemetry.location}
+                  interactiveAddMode={true}
                   draftPin={{
                     lat: Number(coordLookup.lat) || 23.0225,
                     lng: Number(coordLookup.lng) || 72.5714,
                   }}
+                  onMapClick={(lat, lng) => {
+                    shieldCoordTouchedRef.current = true;
+                    setCoordLookup((c) => ({ ...c, lat: lat.toFixed(6), lng: lng.toFixed(6) }));
+                  }}
+                  onDraftDragEnd={(lat, lng) => {
+                    shieldCoordTouchedRef.current = true;
+                    setCoordLookup((c) => ({ ...c, lat: lat.toFixed(6), lng: lng.toFixed(6) }));
+                  }}
+                  flyToTarget={shieldFlyTarget}
                   accidentMarkers={activeIncidents}
                 />
               </div>

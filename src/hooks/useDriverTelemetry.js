@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { calculateBearing, haversineDistanceMeters, offsetCoordinate } from '../lib/geo';
+import { requestCurrentGps } from '../lib/gps';
 import { DEFAULT_COORDS } from '../services/dataService';
 
 const GRAVITY = 9.80665;
@@ -31,6 +32,8 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
   const [simSpeedKmh, setSimSpeedKmh] = useState(46);
 
   const prevSampleRef = useRef(null);
+  const latestLocationRef = useRef(location);
+  latestLocationRef.current = location;
   const lastAccidentTriggerRef = useRef(0);
   const onAccidentRef = useRef(onAccidentDetected);
   onAccidentRef.current = onAccidentDetected;
@@ -153,7 +156,7 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
       setPeakGForce((prev) => (gForce > prev ? Number(gForce.toFixed(2)) : prev));
 
       if (gForce >= impactThresholdG) {
-        const cur = prevSampleRef.current || location;
+        const cur = prevSampleRef.current || latestLocationRef.current;
         triggerCrashIfReady(gForce, cur.speedKmh || 0, 'accelerometer', {
           lat: cur.lat,
           lng: cur.lng,
@@ -274,22 +277,36 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
     };
   }, []);
 
-  const recenterToGps = useCallback(() => {
+  const recenterToGps = useCallback(async () => {
     setFollowUser(true);
-    if (!isSimulating && 'geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setLocation((prev) => ({
-            ...prev,
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            accuracy: pos.coords.accuracy || 20,
-            source: 'gps',
-          }));
-          setGpsStatus('live');
-        },
-        () => {}
-      );
+    if (isSimulating) {
+      return { ok: true, lat: latestLocationRef.current.lat, lng: latestLocationRef.current.lng };
+    }
+    try {
+      const gps = await requestCurrentGps();
+      setLocation((prev) => ({
+        ...prev,
+        lat: gps.lat,
+        lng: gps.lng,
+        accuracy: gps.accuracy || 20,
+        speedKmh: gps.speedKmh ?? prev.speedKmh,
+        heading: gps.heading ?? prev.heading,
+        source: 'gps',
+        timestamp: Date.now(),
+      }));
+      setGpsStatus('live');
+      setGpsError('');
+      return { ok: true, lat: gps.lat, lng: gps.lng };
+    } catch (err) {
+      const msg = err?.message || 'Unable to access GPS.';
+      setGpsStatus('denied');
+      setGpsError(msg);
+      return {
+        ok: false,
+        lat: latestLocationRef.current.lat,
+        lng: latestLocationRef.current.lng,
+        error: msg,
+      };
     }
   }, [isSimulating]);
 

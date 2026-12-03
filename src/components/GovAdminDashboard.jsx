@@ -10,6 +10,7 @@ import {
   Download,
   Edit3,
   FileWarning,
+  LocateFixed,
   Plus,
   RefreshCw,
   Search,
@@ -22,6 +23,7 @@ import LeafletMap from './LeafletMap';
 import TiltCard from './TiltCard';
 import AdminDeleteDialog from './AdminDeleteDialog';
 import UserRolesPanel from './UserRolesPanel';
+import { requestCurrentGps } from '../lib/gps';
 import { SEVERITY_META, STATUS_META } from '../lib/geo';
 import {
   createPothole,
@@ -55,6 +57,23 @@ const EMPTY_FORM = {
   lane_info: 'Center Lane',
   description: '',
 };
+
+function sanitizePotholeToForm(ph) {
+  return {
+    title: ph.title || '',
+    road_name: ph.road_name || '',
+    latitude: Number(ph.latitude) || DEFAULT_COORDS.lat,
+    longitude: Number(ph.longitude) || DEFAULT_COORDS.lng,
+    severity: ph.severity || 'moderate',
+    status: ph.status || 'active',
+    recommended_speed_kmh: Number(ph.recommended_speed_kmh) || 25,
+    warning_radius_m: Number(ph.warning_radius_m) || 250,
+    depth_cm: Number(ph.depth_cm) || 6.5,
+    diameter_cm: Number(ph.diameter_cm) || 45,
+    lane_info: ph.lane_info || 'Center Lane',
+    description: ph.description || '',
+  };
+}
 
 export default function GovAdminDashboard({ activeSection = 'overview', onChangeSection, pushToast }) {
   const [potholes, setPotholes] = useState([]);
@@ -195,9 +214,25 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
   };
 
   const handleQuickStatus = async (id, status) => {
-    await updatePothole(id, { status });
-    await refreshAll();
-    pushToast({ type: 'success', title: 'Complaint Status Updated', message: STATUS_META[status]?.label });
+    try {
+      await updatePothole(id, { status });
+      await refreshAll();
+      pushToast({ type: 'success', title: 'Complaint Status Updated', message: STATUS_META[status]?.label });
+    } catch (err) {
+      pushToast({ type: 'error', title: 'Status Update Failed', message: err?.message });
+    }
+  };
+
+  const handleAdminGps = async () => {
+    try {
+      const gps = await requestCurrentGps();
+      setDraftPin({ lat: gps.lat, lng: gps.lng });
+      setForm((prev) => ({ ...prev, latitude: gps.lat, longitude: gps.lng }));
+      setFlyToTarget({ lat: gps.lat, lng: gps.lng, zoom: 16, ts: Date.now() });
+      pushToast({ type: 'success', title: 'GPS Centered', message: `${gps.lat}, ${gps.lng}` });
+    } catch (err) {
+      pushToast({ type: 'warning', title: 'GPS Unavailable', message: err?.message });
+    }
   };
 
   const handleDeleteConfirm = async (ph) => {
@@ -410,10 +445,22 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                 </button>
                 <button
                   type="button"
+                  onClick={handleAdminGps}
+                  className="flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
+                >
+                  <LocateFixed className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
+                  Use My GPS
+                </button>
+                <button
+                  type="button"
                   onClick={async () => {
-                    await seedPotholesAroundLocation(draftPin.lat, draftPin.lng);
-                    await refreshAll();
-                    pushToast({ type: 'success', title: 'Seeded 5 Hazards', message: 'Added demo potholes around pin.' });
+                    try {
+                      await seedPotholesAroundLocation(draftPin.lat, draftPin.lng);
+                      await refreshAll();
+                      pushToast({ type: 'success', title: 'Seeded 5 Hazards', message: 'Added demo potholes around pin.' });
+                    } catch (err) {
+                      pushToast({ type: 'error', title: 'Seed Failed', message: err?.message });
+                    }
                   }}
                   className="flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
                 >
@@ -433,20 +480,7 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                 onSelectPothole={(ph) => {
                   setEditingId(ph.id);
                   setSelectedPotholeId(ph.id);
-                  setForm({
-                    title: ph.title,
-                    road_name: ph.road_name,
-                    latitude: ph.latitude,
-                    longitude: ph.longitude,
-                    severity: ph.severity,
-                    status: ph.status,
-                    recommended_speed_kmh: ph.recommended_speed_kmh,
-                    warning_radius_m: ph.warning_radius_m,
-                    depth_cm: ph.depth_cm,
-                    diameter_cm: ph.diameter_cm,
-                    lane_info: ph.lane_info,
-                    description: ph.description || '',
-                  });
+                  setForm(sanitizePotholeToForm(ph));
                 }}
                 interactiveAddMode={pinDropMode}
                 draftPin={draftPin}
@@ -458,9 +492,24 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
           </div>
 
           <div className="glass-panel-strong rounded-3xl p-5 lg:col-span-5">
-            <h2 className="border-b border-separator pb-3 text-base font-bold text-text-primary">
-              {editingId ? 'Edit Hazard / Complaint' : 'Add Official Pothole Marker'}
-            </h2>
+            <div className="flex items-center justify-between gap-2 border-b border-separator pb-3">
+              <h2 className="text-base font-bold text-text-primary">
+                {editingId ? 'Edit Hazard / Complaint' : 'Add Official Pothole Marker'}
+              </h2>
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingId(null);
+                    setSelectedPotholeId(null);
+                    setForm({ ...EMPTY_FORM, latitude: draftPin.lat, longitude: draftPin.lng });
+                  }}
+                  className="min-h-8 cursor-pointer rounded-lg border border-border-default px-2.5 text-xs font-semibold text-text-secondary hover:bg-bg-sunken"
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
             <form onSubmit={handleSubmitPothole} className="mt-4 space-y-3">
               <div>
                 <label htmlFor="gov-title" className="mb-1 block text-xs font-semibold text-text-secondary">
@@ -493,7 +542,10 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                   step="0.000001"
                   aria-label="Latitude"
                   value={form.latitude}
-                  onChange={(e) => setForm((f) => ({ ...f, latitude: Number(e.target.value) }))}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    if (Number.isFinite(val)) setForm((f) => ({ ...f, latitude: val }));
+                  }}
                   className="font-mono min-h-11 rounded-xl border border-border-default bg-bg-surface px-3 text-xs text-text-primary"
                 />
                 <input
@@ -501,7 +553,10 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                   step="0.000001"
                   aria-label="Longitude"
                   value={form.longitude}
-                  onChange={(e) => setForm((f) => ({ ...f, longitude: Number(e.target.value) }))}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    if (Number.isFinite(val)) setForm((f) => ({ ...f, longitude: val }));
+                  }}
                   className="font-mono min-h-11 rounded-xl border border-border-default bg-bg-surface px-3 text-xs text-text-primary"
                 />
               </div>
@@ -509,7 +564,14 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                 <select
                   aria-label="Severity"
                   value={form.severity}
-                  onChange={(e) => setForm((f) => ({ ...f, severity: e.target.value }))}
+                  onChange={(e) => {
+                    const sev = e.target.value;
+                    setForm((f) => ({
+                      ...f,
+                      severity: sev,
+                      recommended_speed_kmh: SEVERITY_META[sev]?.defaultSpeed || f.recommended_speed_kmh,
+                    }));
+                  }}
                   className="min-h-11 rounded-xl border border-border-default bg-bg-surface px-3 text-sm text-text-primary"
                 >
                   <option value="low">Low</option>
@@ -529,6 +591,49 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="gov-speed" className="mb-1 block text-[11px] font-semibold text-text-secondary">
+                    Safe Speed (km/h)
+                  </label>
+                  <input
+                    id="gov-speed"
+                    type="number"
+                    min={5}
+                    max={80}
+                    value={form.recommended_speed_kmh}
+                    onChange={(e) => setForm((f) => ({ ...f, recommended_speed_kmh: Number(e.target.value) }))}
+                    className="font-mono min-h-10 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-xs text-text-primary"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="gov-rad" className="mb-1 block text-[11px] font-semibold text-text-secondary">
+                    Alert Radius (m)
+                  </label>
+                  <input
+                    id="gov-rad"
+                    type="number"
+                    min={50}
+                    max={1000}
+                    value={form.warning_radius_m}
+                    onChange={(e) => setForm((f) => ({ ...f, warning_radius_m: Number(e.target.value) }))}
+                    className="font-mono min-h-10 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-xs text-text-primary"
+                  />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="gov-desc" className="mb-1 block text-xs font-semibold text-text-secondary">
+                  Inspection Notes
+                </label>
+                <textarea
+                  id="gov-desc"
+                  rows={2}
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                  placeholder="Optional lane details or repair instructions..."
+                  className="w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-xs text-text-primary"
+                />
               </div>
               <button
                 type="submit"
@@ -570,6 +675,18 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                 <option value="all">All Sources</option>
                 <option value="driver_complaint">Driver Complaints</option>
                 <option value="admin_entry">Admin Entries</option>
+              </select>
+              <select
+                aria-label="Filter by severity"
+                value={filterSeverity}
+                onChange={(e) => setFilterSeverity(e.target.value)}
+                className="min-h-10 rounded-xl border border-border-default bg-bg-surface px-2.5 text-xs font-semibold text-text-primary"
+              >
+                <option value="all">All Severities</option>
+                <option value="low">Low</option>
+                <option value="moderate">Moderate</option>
+                <option value="severe">Severe</option>
+                <option value="critical">Critical</option>
               </select>
               <select
                 aria-label="Filter by status"
@@ -637,7 +754,8 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
                             type="button"
                             onClick={() => {
                               setEditingId(ph.id);
-                              setForm({ ...ph });
+                              setSelectedPotholeId(ph.id);
+                              setForm(sanitizePotholeToForm(ph));
                               setDraftPin({ lat: ph.latitude, lng: ph.longitude });
                               setFlyToTarget({ lat: ph.latitude, lng: ph.longitude, zoom: 17, ts: Date.now() });
                               onChangeSection?.('studio');

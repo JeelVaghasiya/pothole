@@ -161,23 +161,31 @@ async function runE2E() {
     await page.getByRole('button', { name: /Save Driver Profile & Emergency Contacts/i }).click();
     await page.waitForSelector('text=Profile & Emergency Contacts Saved', { timeout: 5000 });
 
-    // Hamburger Menu -> Report Potholes
+    // Hamburger Menu -> Report Potholes (test Use My GPS updates inputs & pans map)
+    await context.setGeolocation({ latitude: 23.0401, longitude: 72.5502 });
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
     await page.locator('aside').getByRole('button', { name: /Report Potholes/i }).click();
     await page.waitForSelector('text=Report Pothole to Government Admin', { timeout: 5000 });
+    await page.getByRole('button', { name: /Use My GPS/i }).click();
+    await page.waitForSelector('text=GPS Location Locked', { timeout: 8000 });
+    assert.equal(await page.inputValue('#rep-lat'), '23.0401', 'Report Pothole GPS latitude did not update');
+    assert.equal(await page.inputValue('#rep-lng'), '72.5502', 'Report Pothole GPS longitude did not update');
     await page.fill('#rep-title', 'E2E Citizen Complaint Pothole');
     await page.fill('#rep-road', 'SG Highway');
     await page.getByRole('button', { name: /Submit Pothole Report to Government/i }).click();
     await page.waitForSelector('text=Pothole Complaint Submitted', { timeout: 8000 });
 
-    // Hamburger Menu -> Shield -> Verify Code
+    // Hamburger Menu -> Shield -> Use My GPS & Verify Code
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
     await page.locator('aside').getByRole('button', { name: /^Shield$/i }).click();
     await page.waitForSelector('text=Shield Emergency Location Sharing', { timeout: 5000 });
+    await page.getByRole('button', { name: /Use My GPS/i }).click();
+    await page.waitForSelector('text=Shield GPS Centered', { timeout: 8000 });
+    assert.equal(await page.inputValue('#sh-lat'), '23.040100', 'Shield GPS latitude did not update');
     await page.fill('#sh-code', capturedPin);
     await page.getByRole('button', { name: /Verify Code & Share Location with Emergency Services/i }).click();
     await page.waitForSelector('text=Location Shared with Nearby Emergency Services!', { timeout: 8000 });
-    console.log('   ✓ Driver Profile, Report Potholes & Shield verification verified');
+    console.log('   ✓ Driver Profile, Report Potholes GPS, and Shield GPS + verification verified');
 
     // Sign out back to unified login (verifies form resets cleanly to Sign In tab)
     await page.getByRole('button', { name: /Sign Out/i }).first().click();
@@ -199,6 +207,21 @@ async function runE2E() {
     assert(govText.includes('Total Issues Raised'), 'Missing Total Issues Raised stat');
     assert(govText.includes('Issues Resolved'), 'Missing Issues Resolved stat');
     assert(govText.includes('Pending Issues'), 'Missing Pending Issues stat');
+
+    // Verify Edit -> Cancel Edit + Use My GPS on Map & Add Pothole
+    await page.getByRole('button', { name: /Edit E2E Citizen Complaint Pothole/i }).first().click();
+    await page.waitForSelector('text=Edit Hazard / Complaint', { timeout: 5000 });
+    await page.getByRole('button', { name: /Use My GPS/i }).click();
+    await page.waitForSelector('text=GPS Centered', { timeout: 8000 });
+    await page.getByRole('button', { name: /Cancel Edit/i }).click();
+    await page.waitForSelector('text=Add Official Pothole Marker', { timeout: 5000 });
+
+    // Switch back to overview/inventory to verify severity filter & delete test pothole
+    await page.getByRole('button', { name: /Open navigation menu/i }).click();
+    await page.waitForSelector('aside[aria-label="Hamburger menu"]', { timeout: 5000 });
+    await page.locator('aside').getByRole('button', { name: /Complaints & Issues/i }).click();
+    await page.locator('select[aria-label="Filter by severity"]').selectOption('severe');
+    await page.locator('select[aria-label="Filter by severity"]').selectOption('all');
 
     // Delete E2E test pothole via Gov Admin confirmation modal
     const delButtons = page.getByRole('button', { name: /Delete E2E Citizen Complaint Pothole/i });
@@ -252,6 +275,9 @@ async function runE2E() {
     await pinInput.fill(capturedPin);
     await page.getByRole('button', { name: /Verify & Dispatch/i }).first().click();
     await page.waitForSelector('text=PIN Verified, Unit Dispatched', { timeout: 8000 });
+
+    await page.getByRole('button', { name: /My GPS/i }).click();
+    await page.waitForSelector('text=Unit GPS Updated', { timeout: 8000 });
 
     await page.setViewportSize({ width: 375, height: 667 });
     await page.waitForTimeout(250);

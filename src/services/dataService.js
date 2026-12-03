@@ -740,25 +740,30 @@ export async function verifyEmergencyDispatchPin(accidentId, enteredPin, unitNam
 
 // ---------------- SHIELD MUTUAL LINKS ----------------
 
-export async function fetchShieldLinks() {
+export async function fetchShieldLinks(accountKey = null) {
+  const ownerKey = contactOwnerKey(accountKey);
+  const allLocal = readLocal(STORAGE_KEYS.shieldLinks, []);
+  const scopedLocal = allLocal.filter((l) => l.owner_device_id === ownerKey);
+
   if (isSupabaseConfigured && supabase) {
     try {
       const { data, error } = await supabase
         .from('shield_links')
         .select('*')
+        .eq('owner_device_id', ownerKey)
         .order('created_at', { ascending: false });
       if (!error && data) return data;
     } catch {
       // Fallback to local
     }
   }
-  return readLocal(STORAGE_KEYS.shieldLinks, []);
+  return scopedLocal;
 }
 
-export async function saveShieldLink(link) {
-  const deviceId = getOrCreateDeviceId();
+export async function saveShieldLink(link, accountKey = null) {
+  const ownerKey = contactOwnerKey(accountKey);
   const payload = {
-    owner_device_id: deviceId,
+    owner_device_id: ownerKey,
     owner_name: (link.owner_name || 'Driver').trim(),
     owner_phone: (link.owner_phone || '').trim(),
     contact_name: (link.contact_name || '').trim(),
