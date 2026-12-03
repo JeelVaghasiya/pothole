@@ -25,6 +25,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import LeafletMap from '../components/LeafletMap';
+import TiltCard from '../components/TiltCard';
 import AdminDeleteDialog from '../components/AdminDeleteDialog';
 import ToastRegion from '../components/ToastRegion';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
@@ -64,15 +65,15 @@ const EMPTY_FORM = {
 };
 
 const ACCIDENT_STATUS_BADGE = {
-  active_sos: 'bg-red-500/15 text-red-700 border-red-500/30',
-  acknowledged: 'bg-amber-500/15 text-amber-800 border-amber-500/30',
-  dispatched: 'bg-blue-500/15 text-blue-700 border-blue-500/30',
-  resolved: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30',
-  false_alarm: 'bg-slate-500/15 text-slate-700 border-slate-500/30',
+  active_sos: 'bg-danger-subtle text-danger-text border-danger-border',
+  acknowledged: 'bg-warning-subtle text-warning-text border-warning-border',
+  dispatched: 'bg-accent-subtle text-accent-text border-accent-border',
+  on_scene: 'bg-accent-subtle text-accent-text border-accent-border',
+  resolved: 'bg-success-subtle text-success-text border-success-border',
+  false_alarm: 'bg-bg-sunken text-text-secondary border-border-default',
 };
 
 export default function AdminPage() {
-  // Authentication state
   const [authorized, setAuthorized] = useState(() => sessionStorage.getItem(ADMIN_SESSION_KEY) === '1');
   const [hasSupabaseSession, setHasSupabaseSession] = useState(false);
   const [isSignUpMode, setIsSignUpMode] = useState(false);
@@ -83,14 +84,12 @@ export default function AdminPage() {
   const [authInfo, setAuthInfo] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
-  // Data state
   const [potholes, setPotholes] = useState([]);
   const [accidents, setAccidents] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('studio'); // studio | inventory | accidents | analytics
+  const [activeTab, setActiveTab] = useState('studio');
 
-  // Map & Form state
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
   const [pinDropMode, setPinDropMode] = useState(true);
@@ -101,7 +100,6 @@ export default function AdminPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Table Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSeverity, setFilterSeverity] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
@@ -122,7 +120,6 @@ export default function AdminPage() {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  // Check existing Supabase session if configured
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
     supabase.auth.getSession().then(({ data }) => {
@@ -155,7 +152,7 @@ export default function AdminPage() {
       pushToast({
         type: 'error',
         title: 'Failed to load data',
-        message: err?.message || 'Check your Supabase connection or RLS policies.',
+        message: err?.message || 'Check your Supabase connection.',
       });
     } finally {
       setLoading(false);
@@ -177,7 +174,6 @@ export default function AdminPage() {
     };
   }, [authorized, refreshAll]);
 
-  // Antigravity staggered card animation
   useEffect(() => {
     if (!authorized || !rootRef.current) return;
     const prefersReduced =
@@ -215,9 +211,7 @@ export default function AdminPage() {
             setHasSupabaseSession(true);
             setAuthorized(true);
           } else {
-            setAuthInfo(
-              'Account created! Check your email to confirm (or confirm the user in Supabase Dashboard → Authentication → Users) and then sign in.'
-            );
+            setAuthInfo('Account created. Confirm your email in Supabase Auth, then sign in.');
             setIsSignUpMode(false);
           }
         } else {
@@ -295,7 +289,7 @@ export default function AdminPage() {
         pushToast({
           type: 'success',
           title: 'Pothole Added to Map',
-          message: `${created.title} is now live for drivers.`,
+          message: `${created.title} is live for drivers.`,
         });
         setFlyToTarget({ lat: created.latitude, lng: created.longitude, zoom: 16, ts: Date.now() });
       }
@@ -395,7 +389,7 @@ export default function AdminPage() {
       pushToast({
         type: 'success',
         title: 'Demo Hazards Seeded',
-        message: 'Added 5 realistic potholes around the current pin.',
+        message: 'Added 5 potholes around the current pin.',
       });
     } catch (err) {
       pushToast({ type: 'error', title: 'Seed Failed', message: err?.message });
@@ -405,7 +399,7 @@ export default function AdminPage() {
   const handleExport = (format) => {
     let content = '';
     let mime = 'application/json';
-    let filename = `roadpulse-potholes-${new Date().toISOString().slice(0, 10)}.json`;
+    let filename = `roadkavach-potholes-${new Date().toISOString().slice(0, 10)}.json`;
 
     if (format === 'json') {
       content = JSON.stringify(potholes, null, 2);
@@ -464,7 +458,6 @@ export default function AdminPage() {
     }
   };
 
-  // Derived KPI metrics & filtered table rows
   const stats = useMemo(() => {
     const total = potholes.length;
     const active = potholes.filter((p) => p.status !== 'resolved').length;
@@ -508,18 +501,17 @@ export default function AdminPage() {
       });
   }, [potholes, searchQuery, filterSeverity, filterStatus, sortBy]);
 
-  // ---------------- RENDER AUTH GATE ----------------
   if (!authorized) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-slate-950 p-4 text-slate-100">
-        <div className="glass-panel-strong w-full max-w-md rounded-3xl border border-slate-700/60 bg-slate-900/90 p-7 text-slate-100 shadow-2xl">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-bg-page p-4 text-text-primary">
+        <div className="glass-panel-strong w-full max-w-md rounded-3xl p-7 shadow-xl">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/30">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-solid text-text-on-accent">
               <Lock className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-xl font-bold">RoadKavachIndia Gov Ops Console</h1>
-              <p className="text-xs text-slate-400">Private link-only administration portal</p>
+              <h1 className="text-xl font-bold text-text-primary">RoadKavachIndia Gov Ops Console</h1>
+              <p className="text-xs text-text-secondary">Link-only administration portal</p>
             </div>
           </div>
 
@@ -527,7 +519,7 @@ export default function AdminPage() {
             {isSupabaseConfigured ? (
               <>
                 <div>
-                  <label htmlFor="adm-email" className="mb-1 block text-sm font-semibold text-slate-200">
+                  <label htmlFor="adm-email" className="mb-1 block text-sm font-semibold text-text-secondary">
                     Admin Email (Supabase Auth)
                   </label>
                   <input
@@ -537,11 +529,11 @@ export default function AdminPage() {
                     value={authEmail}
                     onChange={(e) => setAuthEmail(e.target.value)}
                     placeholder="admin@yourdomain.com"
-                    className="min-h-12 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-base text-white"
+                    className="min-h-12 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2 text-base text-text-primary"
                   />
                 </div>
                 <div>
-                  <label htmlFor="adm-pwd" className="mb-1 block text-sm font-semibold text-slate-200">
+                  <label htmlFor="adm-pwd" className="mb-1 block text-sm font-semibold text-text-secondary">
                     Password
                   </label>
                   <input
@@ -550,10 +542,10 @@ export default function AdminPage() {
                     autoComplete="current-password"
                     value={authPassword}
                     onChange={(e) => setAuthPassword(e.target.value)}
-                    className="min-h-12 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-base text-white"
+                    className="min-h-12 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2 text-base text-text-primary"
                   />
                 </div>
-                <div className="relative py-1 text-center text-xs text-slate-500">
+                <div className="relative py-1 text-center text-xs text-text-muted">
                   <span>or enter fallback access key</span>
                 </div>
               </>
@@ -561,7 +553,7 @@ export default function AdminPage() {
 
             {(!isSupabaseConfigured || !authEmail.trim()) && (
               <div>
-                <label htmlFor="adm-code" className="mb-1 block text-sm font-semibold text-slate-200">
+                <label htmlFor="adm-code" className="mb-1 block text-sm font-semibold text-text-secondary">
                   Admin Access Passcode
                 </label>
                 <input
@@ -571,24 +563,24 @@ export default function AdminPage() {
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
                   placeholder="Enter admin passcode"
-                  className="min-h-12 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-base text-white"
+                  className="min-h-12 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2 text-base text-text-primary"
                 />
                 {!isSupabaseConfigured && (
-                  <p className="mt-1.5 text-xs text-slate-400">
-                    Sandbox default passcode: <code className="text-sky-400">{FALLBACK_PASSCODE}</code>
+                  <p className="mt-1.5 text-xs text-text-muted">
+                    Sandbox passcode: <code className="font-mono text-accent-text">{FALLBACK_PASSCODE}</code>
                   </p>
                 )}
               </div>
             )}
 
             {authError && (
-              <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/15 px-3 py-2 text-xs text-red-200">
+              <p role="alert" className="rounded-xl border border-danger-border bg-danger-subtle px-3 py-2 text-xs text-danger-text">
                 {authError}
               </p>
             )}
 
             {authInfo && (
-              <p role="status" className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs text-emerald-200">
+              <p role="status" className="rounded-xl border border-success-border bg-success-subtle px-3 py-2 text-xs text-success-text">
                 {authInfo}
               </p>
             )}
@@ -596,7 +588,7 @@ export default function AdminPage() {
             <button
               type="submit"
               disabled={authLoading}
-              className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
+              className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent transition-colors hover:bg-accent-solid-hover disabled:opacity-60"
             >
               <Shield className="h-4 w-4" aria-hidden="true" />
               {authLoading
@@ -614,7 +606,7 @@ export default function AdminPage() {
                   setAuthError('');
                   setAuthInfo('');
                 }}
-                className="w-full cursor-pointer pt-1 text-center text-xs font-medium text-sky-400 hover:underline"
+                className="w-full cursor-pointer pt-1 text-center text-xs font-medium text-accent-text hover:underline"
               >
                 {isSignUpMode
                   ? 'Already have an admin account? Sign in'
@@ -627,35 +619,30 @@ export default function AdminPage() {
     );
   }
 
-  // ---------------- RENDER COMMAND CENTER ----------------
   return (
-    <div ref={rootRef} className="min-h-[100dvh] bg-slate-100 text-slate-900">
-      {/* Top Floating Admin Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-md sm:px-6">
+    <div ref={rootRef} className="min-h-[100dvh] bg-bg-page text-text-primary">
+      <header className="sticky top-0 z-30 border-b border-separator bg-bg-surface/90 px-4 py-3 backdrop-blur-md sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
-              <Shield className="h-5 w-5 text-sky-400" aria-hidden="true" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-solid text-text-on-accent shadow-sm">
+              <Shield className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold leading-tight text-slate-900">
+                <h1 className="text-lg font-bold leading-tight text-text-primary">
                   RoadKavachIndia Command Center
                 </h1>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                     isSupabaseConfigured
-                      ? 'bg-emerald-500/15 text-emerald-700'
-                      : 'bg-amber-500/15 text-amber-800'
+                      ? 'border-success-border bg-success-subtle text-success-text'
+                      : 'border-warning-border bg-warning-subtle text-warning-text'
                   }`}
                 >
                   <Database className="h-3 w-3" aria-hidden="true" />
-                  {isSupabaseConfigured ? 'Supabase Live' : 'Local Sandbox Mode'}
+                  {isSupabaseConfigured ? 'Supabase Live' : 'Local Sandbox'}
                 </span>
               </div>
-              <p className="text-xs text-slate-600">
-                Manage hazard markers, speed advisories, and live accident SOS dispatches
-              </p>
             </div>
           </div>
 
@@ -663,7 +650,7 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={refreshAll}
-              className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+              className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary transition-colors hover:bg-bg-sunken"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>Sync</span>
@@ -671,7 +658,7 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={() => handleExport('csv')}
-              className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+              className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary transition-colors hover:bg-bg-sunken"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               <span>Export CSV</span>
@@ -679,7 +666,7 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
+              className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-sunken px-3.5 text-xs font-semibold text-text-primary transition-colors hover:bg-border-subtle"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               <span>Lock</span>
@@ -692,71 +679,67 @@ export default function AdminPage() {
         {isSupabaseConfigured && !hasSupabaseSession && (
           <div
             role="status"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/60 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning-border bg-warning-subtle px-4 py-3 text-xs text-warning-text"
           >
             <span>
-              <strong>Supabase Auth required for writes:</strong> You unlocked with the local passcode, so
-              Row-Level Security will block adding/editing potholes until you sign in with a Supabase Auth
-              admin account.
+              <strong>Passcode session:</strong> Sign in with a Supabase Auth account if database writes are restricted.
             </span>
             <button
               type="button"
               onClick={handleSignOut}
-              className="min-h-9 shrink-0 cursor-pointer rounded-xl bg-amber-900 px-3 py-1.5 font-semibold text-white hover:bg-amber-800"
+              className="min-h-9 shrink-0 cursor-pointer rounded-xl bg-warning-solid px-3 py-1.5 font-semibold text-text-on-warning"
             >
               Sign in with Supabase
             </button>
           </div>
         )}
 
-        {/* Antigravity KPI Cards */}
         <section aria-label="Operational metrics" className="antigravity-perspective grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="ag-kpi antigravity-card glass-panel-strong rounded-2xl p-4 hover:-translate-y-0.5">
+          <TiltCard className="ag-kpi glass-panel-strong rounded-2xl p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Active Hazards
               </span>
-              <MapPin className="h-5 w-5 text-blue-600" aria-hidden="true" />
+              <MapPin className="h-5 w-5 text-accent-text" aria-hidden="true" />
             </div>
-            <p className="font-mono mt-2 text-3xl font-bold text-slate-900">{stats.active}</p>
-            <p className="mt-1 text-xs text-slate-600">{stats.total} total markers recorded</p>
-          </div>
+            <p className="font-mono mt-2 text-3xl font-bold text-text-primary">{stats.active}</p>
+            <p className="mt-1 text-xs text-text-secondary">{stats.total} total markers</p>
+          </TiltCard>
 
-          <div className="ag-kpi antigravity-card glass-panel-strong rounded-2xl p-4 hover:-translate-y-0.5">
+          <TiltCard className="ag-kpi glass-panel-strong rounded-2xl p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Severe / Critical
               </span>
-              <AlertTriangle className="h-5 w-5 text-orange-600" aria-hidden="true" />
+              <AlertTriangle className="h-5 w-5 text-warning-text" aria-hidden="true" />
             </div>
-            <p className="font-mono mt-2 text-3xl font-bold text-orange-600">{stats.critical}</p>
-            <p className="mt-1 text-xs text-slate-600">Priority slow-down enforcement zones</p>
-          </div>
+            <p className="font-mono mt-2 text-3xl font-bold text-warning-text">{stats.critical}</p>
+            <p className="mt-1 text-xs text-text-secondary">Slow-down enforcement zones</p>
+          </TiltCard>
 
-          <div className="ag-kpi antigravity-card glass-panel-strong rounded-2xl p-4 hover:-translate-y-0.5">
+          <TiltCard className="ag-kpi glass-panel-strong rounded-2xl p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Active SOS Alerts
               </span>
-              <AlertOctagon className="h-5 w-5 text-red-600" aria-hidden="true" />
+              <AlertOctagon className="h-5 w-5 text-danger-text" aria-hidden="true" />
             </div>
-            <p className="font-mono mt-2 text-3xl font-bold text-red-600">{stats.activeSos}</p>
-            <p className="mt-1 text-xs text-slate-600">{accidents.length} total incidents logged</p>
-          </div>
+            <p className="font-mono mt-2 text-3xl font-bold text-danger-text">{stats.activeSos}</p>
+            <p className="mt-1 text-xs text-text-secondary">{accidents.length} total incidents</p>
+          </TiltCard>
 
-          <div className="ag-kpi antigravity-card glass-panel-strong rounded-2xl p-4 hover:-translate-y-0.5">
+          <TiltCard className="ag-kpi glass-panel-strong rounded-2xl p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Repair Completion
               </span>
-              <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+              <CheckCircle2 className="h-5 w-5 text-success-text" aria-hidden="true" />
             </div>
-            <p className="font-mono mt-2 text-3xl font-bold text-emerald-600">{stats.repairRate}%</p>
-            <p className="mt-1 text-xs text-slate-600">{stats.resolved} potholes marked resolved</p>
-          </div>
+            <p className="font-mono mt-2 text-3xl font-bold text-success-text">{stats.repairRate}%</p>
+            <p className="mt-1 text-xs text-text-secondary">{stats.resolved} potholes resolved</p>
+          </TiltCard>
         </section>
 
-        {/* Section Tabs */}
         <nav aria-label="Admin sections" className="flex flex-wrap gap-2">
           {[
             { id: 'studio', label: 'Map & Add Pothole', icon: MapIcon },
@@ -773,8 +756,8 @@ export default function AdminPage() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
                   active
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
-                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    ? 'bg-accent-solid text-text-on-accent'
+                    : 'border border-border-default bg-bg-surface text-text-secondary hover:bg-bg-sunken hover:text-text-primary'
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
@@ -784,22 +767,16 @@ export default function AdminPage() {
           })}
         </nav>
 
-        {/* TAB 1: MAP & POTHOLE STUDIO */}
         {activeTab === 'studio' && (
           <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Interactive Map Pin Dropper */}
             <div className="glass-panel-strong overflow-hidden rounded-3xl lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                  <Crosshair className="h-4 w-4 text-blue-600" aria-hidden="true" />
-                  <span>
-                    {pinDropMode
-                      ? 'Click anywhere on the map to place pothole pin (or drag blue pin)'
-                      : 'Map pan mode'}
-                  </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-separator px-4 py-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
+                  <Crosshair className="h-4 w-4 text-accent-text" aria-hidden="true" />
+                  <span>{pinDropMode ? 'Click map to place pothole pin' : 'Map pan mode'}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center rounded-xl border border-slate-300 bg-slate-100 p-0.5">
+                  <div className="flex items-center rounded-xl border border-border-default bg-bg-sunken p-0.5">
                     {[
                       { id: 'light', label: 'Map' },
                       { id: 'satellite', label: 'Satellite' },
@@ -812,8 +789,8 @@ export default function AdminPage() {
                         aria-pressed={adminMapTheme === layer.id}
                         className={`min-h-9 cursor-pointer rounded-lg px-2.5 text-xs font-semibold transition-colors ${
                           adminMapTheme === layer.id
-                            ? 'bg-slate-900 text-white'
-                            : 'text-slate-700 hover:bg-slate-200'
+                            ? 'bg-bg-surface text-accent-text shadow-sm'
+                            : 'text-text-secondary hover:text-text-primary'
                         }`}
                       >
                         {layer.label}
@@ -826,8 +803,8 @@ export default function AdminPage() {
                     aria-pressed={pinDropMode}
                     className={`min-h-10 cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold ${
                       pinDropMode
-                        ? 'bg-blue-600 text-white'
-                        : 'border border-slate-300 bg-white text-slate-700'
+                        ? 'bg-accent-solid text-text-on-accent'
+                        : 'border border-border-default bg-bg-surface text-text-primary'
                     }`}
                   >
                     {pinDropMode ? 'Pin Drop: ON' : 'Pin Drop: OFF'}
@@ -835,17 +812,17 @@ export default function AdminPage() {
                   <button
                     type="button"
                     onClick={handleCenterMyGps}
-                    className="flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
                   >
-                    <LocateFixed className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                    <LocateFixed className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
                     My GPS
                   </button>
                   <button
                     type="button"
                     onClick={handleSeedHere}
-                    className="flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border border-amber-400/50 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                    className="flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                    <Sparkles className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
                     Seed 5 Here
                   </button>
                 </div>
@@ -872,10 +849,9 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* Add / Edit Pothole Form */}
             <div className="glass-panel-strong rounded-3xl p-5 lg:col-span-5">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                <h2 className="text-base font-bold text-slate-900">
+              <div className="flex items-center justify-between border-b border-separator pb-3">
+                <h2 className="text-base font-bold text-text-primary">
                   {editingId ? 'Edit Pothole Marker' : 'Add New Pothole to Map'}
                 </h2>
                 {editingId && (
@@ -886,7 +862,7 @@ export default function AdminPage() {
                       setSelectedPotholeId(null);
                       setForm({ ...EMPTY_FORM, latitude: draftPin.lat, longitude: draftPin.lng });
                     }}
-                    className="cursor-pointer text-xs font-semibold text-blue-600 hover:underline"
+                    className="cursor-pointer text-xs font-semibold text-accent-text hover:underline"
                   >
                     + New Pothole
                   </button>
@@ -895,37 +871,37 @@ export default function AdminPage() {
 
               <form onSubmit={handleSubmitPothole} className="mt-4 space-y-3.5">
                 <div>
-                  <label htmlFor="ph-title" className="mb-1 block text-xs font-semibold text-slate-700">
-                    Hazard Title <span className="text-red-600">*</span>
+                  <label htmlFor="ph-title" className="mb-1 block text-xs font-semibold text-text-secondary">
+                    Hazard Title <span className="text-danger-text">*</span>
                   </label>
                   <input
                     id="ph-title"
                     type="text"
                     required
-                    placeholder="e.g., Deep Asphalt Crater near Bridge"
+                    placeholder="Deep Asphalt Crater near Bridge"
                     value={form.title}
                     onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="ph-road" className="mb-1 block text-xs font-semibold text-slate-700">
+                  <label htmlFor="ph-road" className="mb-1 block text-xs font-semibold text-text-secondary">
                     Road / Landmark Name
                   </label>
                   <input
                     id="ph-road"
                     type="text"
-                    placeholder="e.g., Ashram Road Northbound"
+                    placeholder="Ashram Road Northbound"
                     value={form.road_name}
                     onChange={(e) => setForm((p) => ({ ...p, road_name: e.target.value }))}
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="ph-lat" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="ph-lat" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Latitude
                     </label>
                     <input
@@ -939,11 +915,11 @@ export default function AdminPage() {
                         setForm((p) => ({ ...p, latitude: lat }));
                         setDraftPin((d) => ({ ...d, lat }));
                       }}
-                      className="font-mono min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-xs text-text-primary"
                     />
                   </div>
                   <div>
-                    <label htmlFor="ph-lng" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="ph-lng" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Longitude
                     </label>
                     <input
@@ -957,21 +933,21 @@ export default function AdminPage() {
                         setForm((p) => ({ ...p, longitude: lng }));
                         setDraftPin((d) => ({ ...d, lng }));
                       }}
-                      className="font-mono min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-xs text-text-primary"
                     />
                   </div>
                 </div>
 
                 <fieldset>
-                  <legend className="mb-1.5 text-xs font-semibold text-slate-700">Severity Level</legend>
+                  <legend className="mb-1.5 text-xs font-semibold text-text-secondary">Severity Level</legend>
                   <div className="grid grid-cols-4 gap-1.5">
                     {Object.entries(SEVERITY_META).map(([key, meta]) => (
                       <label
                         key={key}
                         className={`flex min-h-10 cursor-pointer items-center justify-center rounded-xl border text-xs font-bold transition-colors ${
                           form.severity === key
-                            ? 'border-slate-900 bg-slate-900 text-white'
-                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                            ? 'border-accent-solid bg-accent-solid text-text-on-accent'
+                            : 'border-border-default bg-bg-surface text-text-primary hover:bg-bg-sunken'
                         }`}
                       >
                         <input
@@ -990,7 +966,7 @@ export default function AdminPage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="ph-speed" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="ph-speed" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Safe Speed Limit (km/h)
                     </label>
                     <input
@@ -1002,11 +978,11 @@ export default function AdminPage() {
                       onChange={(e) =>
                         setForm((p) => ({ ...p, recommended_speed_kmh: Number(e.target.value) }))
                       }
-                      className="font-mono min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                     />
                   </div>
                   <div>
-                    <label htmlFor="ph-radius" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="ph-radius" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Alert Radius (meters)
                     </label>
                     <input
@@ -1019,14 +995,14 @@ export default function AdminPage() {
                       onChange={(e) =>
                         setForm((p) => ({ ...p, warning_radius_m: Number(e.target.value) }))
                       }
-                      className="font-mono min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5">
                   <div>
-                    <label htmlFor="ph-depth" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="ph-depth" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Depth (cm)
                     </label>
                     <input
@@ -1036,11 +1012,11 @@ export default function AdminPage() {
                       min={1}
                       value={form.depth_cm}
                       onChange={(e) => setForm((p) => ({ ...p, depth_cm: Number(e.target.value) }))}
-                      className="font-mono min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                     />
                   </div>
                   <div>
-                    <label htmlFor="ph-diam" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="ph-diam" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Width (cm)
                     </label>
                     <input
@@ -1050,18 +1026,18 @@ export default function AdminPage() {
                       min={5}
                       value={form.diameter_cm}
                       onChange={(e) => setForm((p) => ({ ...p, diameter_cm: Number(e.target.value) }))}
-                      className="font-mono min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                     />
                   </div>
                   <div>
-                    <label htmlFor="ph-status" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="ph-status" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Status
                     </label>
                     <select
                       id="ph-status"
                       value={form.status}
                       onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
-                      className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"
+                      className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-2.5 py-2 text-xs font-semibold text-text-primary"
                     >
                       {Object.entries(STATUS_META).map(([k, v]) => (
                         <option key={k} value={k}>
@@ -1073,14 +1049,14 @@ export default function AdminPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="ph-lane" className="mb-1 block text-xs font-semibold text-slate-700">
+                  <label htmlFor="ph-lane" className="mb-1 block text-xs font-semibold text-text-secondary">
                     Lane / Direction
                   </label>
                   <select
                     id="ph-lane"
                     value={form.lane_info}
                     onChange={(e) => setForm((p) => ({ ...p, lane_info: e.target.value }))}
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                   >
                     <option value="Left Lane">Left Lane</option>
                     <option value="Center Lane">Center Lane</option>
@@ -1091,7 +1067,7 @@ export default function AdminPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="ph-desc" className="mb-1 block text-xs font-semibold text-slate-700">
+                  <label htmlFor="ph-desc" className="mb-1 block text-xs font-semibold text-text-secondary">
                     Notes / Repair Context
                   </label>
                   <textarea
@@ -1100,14 +1076,14 @@ export default function AdminPage() {
                     value={form.description}
                     onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
                     placeholder="Additional hazard context for drivers or road crews..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white shadow-md shadow-blue-600/25 transition-colors hover:bg-blue-700 disabled:opacity-60"
+                  className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent transition-colors hover:bg-accent-solid-hover disabled:opacity-60"
                 >
                   {editingId ? <Edit3 className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
                   {submitting
@@ -1121,14 +1097,13 @@ export default function AdminPage() {
           </section>
         )}
 
-        {/* TAB 2: POTHOLE INVENTORY TABLE */}
         {activeTab === 'inventory' && (
           <section className="glass-panel-strong rounded-3xl p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <search className="flex flex-1 flex-wrap items-center gap-2.5">
                 <div className="relative min-w-[220px] flex-1">
                   <Search
-                    className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-text-muted"
                     aria-hidden="true"
                   />
                   <label htmlFor="inv-search" className="visually-hidden">
@@ -1140,7 +1115,7 @@ export default function AdminPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search by title, road, lane, or notes..."
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white pr-3 pl-10 text-sm"
+                    className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface pr-3 pl-10 text-sm text-text-primary"
                   />
                 </div>
 
@@ -1148,7 +1123,7 @@ export default function AdminPage() {
                   aria-label="Filter by severity"
                   value={filterSeverity}
                   onChange={(e) => setFilterSeverity(e.target.value)}
-                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold"
+                  className="min-h-11 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary"
                 >
                   <option value="all">All Severities</option>
                   <option value="critical">Critical</option>
@@ -1161,7 +1136,7 @@ export default function AdminPage() {
                   aria-label="Filter by status"
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
-                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold"
+                  className="min-h-11 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary"
                 >
                   <option value="all">All Statuses</option>
                   {Object.entries(STATUS_META).map(([k, v]) => (
@@ -1175,7 +1150,7 @@ export default function AdminPage() {
                   aria-label="Sort potholes"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
-                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold"
+                  className="min-h-11 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary"
                 >
                   <option value="newest">Sort: Newest</option>
                   <option value="severity">Sort: Highest Severity</option>
@@ -1188,26 +1163,26 @@ export default function AdminPage() {
               tabIndex={0}
               role="region"
               aria-labelledby="inv-table-caption"
-              className="table-wrapper rounded-2xl border border-slate-200 bg-white"
+              className="table-wrapper rounded-2xl border border-border-subtle bg-bg-surface"
             >
               <table className="rp-table text-left text-sm">
                 <caption id="inv-table-caption" className="visually-hidden">
                   Managed pothole hazards inventory
                 </caption>
-                <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-600">
+                <thead className="bg-bg-sunken text-xs font-bold uppercase tracking-wider text-text-secondary">
                   <tr>
-                    <th className="border-b border-slate-200 px-4 py-3">Hazard &amp; Road</th>
-                    <th className="border-b border-slate-200 px-4 py-3">Severity</th>
-                    <th className="border-b border-slate-200 px-4 py-3">Max Speed</th>
-                    <th className="border-b border-slate-200 px-4 py-3">Dimensions</th>
-                    <th className="border-b border-slate-200 px-4 py-3">Status</th>
-                    <th className="border-b border-slate-200 px-4 py-3 text-right">Actions</th>
+                    <th className="border-b border-separator px-4 py-3">Hazard &amp; Road</th>
+                    <th className="border-b border-separator px-4 py-3">Severity</th>
+                    <th className="border-b border-separator px-4 py-3">Max Speed</th>
+                    <th className="border-b border-separator px-4 py-3">Dimensions</th>
+                    <th className="border-b border-separator px-4 py-3">Status</th>
+                    <th className="border-b border-separator px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-separator">
                   {filteredPotholes.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-500">
+                      <td colSpan={6} className="px-4 py-10 text-center text-sm text-text-muted">
                         No potholes match the current filters.
                       </td>
                     </tr>
@@ -1215,13 +1190,13 @@ export default function AdminPage() {
                     filteredPotholes.map((ph) => {
                       const sev = SEVERITY_META[ph.severity] || SEVERITY_META.moderate;
                       return (
-                        <tr key={ph.id} className="transition-colors hover:bg-slate-50/80">
-                          <th scope="row" className="px-4 py-3 font-medium text-slate-900">
+                        <tr key={ph.id} className="transition-colors hover:bg-bg-sunken/70">
+                          <th scope="row" className="px-4 py-3 font-medium text-text-primary">
                             <p className="font-bold">{ph.title}</p>
-                            <p className="text-xs font-normal text-slate-600">
+                            <p className="text-xs font-normal text-text-secondary">
                               {ph.road_name} · {ph.lane_info}
                             </p>
-                            <p className="font-mono mt-0.5 text-[11px] text-slate-400">
+                            <p className="font-mono mt-0.5 text-[11px] text-text-muted">
                               {Number(ph.latitude).toFixed(5)}, {Number(ph.longitude).toFixed(5)}
                             </p>
                           </th>
@@ -1232,13 +1207,13 @@ export default function AdminPage() {
                               {sev.label}
                             </span>
                           </td>
-                          <td data-label="Max Speed" className="font-mono px-4 py-3 text-xs font-bold text-slate-800">
+                          <td data-label="Max Speed" className="font-mono px-4 py-3 text-xs font-bold text-text-primary">
                             {ph.recommended_speed_kmh} km/h
-                            <span className="block font-sans text-[11px] font-normal text-slate-500">
+                            <span className="block font-sans text-[11px] font-normal text-text-secondary">
                               {ph.warning_radius_m}m cone
                             </span>
                           </td>
-                          <td data-label="Dimensions" className="font-mono px-4 py-3 text-xs text-slate-700">
+                          <td data-label="Dimensions" className="font-mono px-4 py-3 text-xs text-text-secondary">
                             {ph.depth_cm}cm × {ph.diameter_cm}cm
                           </td>
                           <td data-label="Status" className="px-4 py-3">
@@ -1246,7 +1221,7 @@ export default function AdminPage() {
                               aria-label={`Change status for ${ph.title}`}
                               value={ph.status}
                               onChange={(e) => handleQuickStatusChange(ph.id, e.target.value)}
-                              className="min-h-10 cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold"
+                              className="min-h-10 cursor-pointer rounded-lg border border-border-default bg-bg-surface px-2.5 py-1 text-xs font-semibold text-text-primary"
                             >
                               {Object.entries(STATUS_META).map(([k, v]) => (
                                 <option key={k} value={k}>
@@ -1261,7 +1236,7 @@ export default function AdminPage() {
                                 type="button"
                                 onClick={() => startEditPothole(ph)}
                                 aria-label={`Edit ${ph.title}`}
-                                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-border-subtle text-text-secondary hover:bg-bg-sunken hover:text-accent-text"
                               >
                                 <Edit3 className="h-4 w-4" aria-hidden="true" />
                               </button>
@@ -1269,7 +1244,7 @@ export default function AdminPage() {
                                 type="button"
                                 onClick={() => setDeleteTarget(ph)}
                                 aria-label={`Delete ${ph.title}`}
-                                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 text-red-600 hover:bg-red-50"
+                                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-border-subtle text-danger-text hover:bg-danger-subtle"
                               >
                                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                               </button>
@@ -1285,35 +1260,25 @@ export default function AdminPage() {
           </section>
         )}
 
-        {/* TAB 3: ACCIDENT & SOS MONITOR */}
         {activeTab === 'accidents' && (
           <section className="glass-panel-strong rounded-3xl p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Live Accident Detection &amp; Emergency SOS Feed
-                </h2>
-                <p className="text-xs text-slate-600">
-                  Every accelerometer impact or manual SOS triggered by drivers appears here in real time.
-                </p>
-              </div>
+              <h2 className="text-base font-bold text-text-primary">
+                Live Accident Detection &amp; Emergency SOS Feed
+              </h2>
             </div>
 
             {accidents.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
-                <AlertOctagon className="mx-auto h-9 w-9 text-slate-400" aria-hidden="true" />
-                <p className="mt-2 text-sm font-semibold text-slate-700">No accident alerts logged yet</p>
-                <p className="mt-1 text-xs text-slate-500">
-                  When a driver experiences an impact spike or triggers SOS on the main map, it will appear here
-                  with GPS coordinates and emergency contact details.
-                </p>
+              <div className="rounded-2xl border border-dashed border-border-default bg-bg-sunken p-10 text-center">
+                <AlertOctagon className="mx-auto h-9 w-9 text-text-muted" aria-hidden="true" />
+                <p className="mt-2 text-sm font-semibold text-text-secondary">No accident alerts logged yet</p>
               </div>
             ) : (
               <div className="space-y-3">
                 {accidents.map((acc) => (
                   <article
                     key={acc.id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border-subtle bg-bg-surface p-4 shadow-sm"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1324,23 +1289,23 @@ export default function AdminPage() {
                         >
                           {acc.status.replace('_', ' ')}
                         </span>
-                        <span className="text-sm font-bold text-slate-900">{acc.driver_name}</span>
-                        <span className="font-mono text-xs text-slate-500">
+                        <span className="text-sm font-bold text-text-primary">{acc.driver_name}</span>
+                        <span className="font-mono text-xs text-text-muted">
                           {new Date(acc.triggered_at).toLocaleString()}
                         </span>
                       </div>
 
-                      <p className="text-xs text-slate-700">
-                        Impact: <strong className="text-red-600">{acc.impact_g_force}G</strong> · Pre-impact
+                      <p className="text-xs text-text-secondary">
+                        Impact: <strong className="text-danger-text">{acc.impact_g_force}G</strong> · Pre-impact
                         speed: <strong>{acc.speed_before_kmh} km/h</strong> · Source:{' '}
                         <span className="uppercase">{acc.detection_source}</span>
                       </p>
 
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-text-secondary">
                         Emergency Contact: <strong>{acc.emergency_contact_name}</strong> (
                         <a
                           href={`tel:${String(acc.emergency_contact_phone).replace(/[^\d+]/g, '')}`}
-                          className="font-mono font-semibold text-blue-600 hover:underline"
+                          className="font-mono font-semibold text-accent-text hover:underline"
                         >
                           {acc.emergency_contact_phone}
                         </a>
@@ -1358,15 +1323,15 @@ export default function AdminPage() {
                           setActiveTab('studio');
                           setFlyToTarget({ lat: acc.latitude, lng: acc.longitude, zoom: 17, ts: Date.now() });
                         }}
-                        className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
                       >
-                        <MapPin className="h-3.5 w-3.5 text-red-600" aria-hidden="true" />
+                        <MapPin className="h-3.5 w-3.5 text-danger-text" aria-hidden="true" />
                         Locate
                       </button>
 
                       <a
                         href={`tel:${String(acc.emergency_contact_phone).replace(/[^\d+]/g, '')}`}
-                        className="flex min-h-10 items-center gap-1.5 rounded-xl bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700"
+                        className="flex min-h-10 items-center gap-1.5 rounded-xl bg-danger-solid px-3 text-xs font-bold text-text-on-danger hover:bg-danger-solid-hover"
                       >
                         <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
                         Call ICE
@@ -1376,11 +1341,12 @@ export default function AdminPage() {
                         aria-label={`Update incident status for ${acc.driver_name}`}
                         value={acc.status}
                         onChange={(e) => handleAccidentStatus(acc.id, e.target.value)}
-                        className="min-h-10 cursor-pointer rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold"
+                        className="min-h-10 cursor-pointer rounded-xl border border-border-default bg-bg-surface px-2.5 text-xs font-semibold text-text-primary"
                       >
                         <option value="active_sos">Active SOS</option>
                         <option value="acknowledged">Acknowledged</option>
                         <option value="dispatched">Responder Dispatched</option>
+                        <option value="on_scene">On Scene</option>
                         <option value="resolved">Resolved</option>
                         <option value="false_alarm">False Alarm</option>
                       </select>
@@ -1392,30 +1358,28 @@ export default function AdminPage() {
           </section>
         )}
 
-        {/* TAB 4: ANALYTICS & GLOBAL SETTINGS */}
         {activeTab === 'analytics' && (
           <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Severity & Repair Breakdown */}
             <div className="glass-panel-strong space-y-5 rounded-3xl p-5">
-              <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
-                <BarChart3 className="h-5 w-5 text-blue-600" aria-hidden="true" />
-                <h2 className="text-base font-bold text-slate-900">Hazard Distribution Analytics</h2>
+              <div className="flex items-center gap-2 border-b border-separator pb-3">
+                <BarChart3 className="h-5 w-5 text-accent-text" aria-hidden="true" />
+                <h2 className="text-base font-bold text-text-primary">Hazard Distribution Analytics</h2>
               </div>
 
               <div className="space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">By Severity</h3>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted">By Severity</h3>
                 {Object.entries(SEVERITY_META).map(([key, meta]) => {
                   const count = potholes.filter((p) => p.severity === key).length;
                   const pct = potholes.length > 0 ? Math.round((count / potholes.length) * 100) : 0;
                   return (
                     <div key={key} className="space-y-1">
-                      <div className="flex justify-between text-xs font-semibold">
+                      <div className="flex justify-between text-xs font-semibold text-text-primary">
                         <span>{meta.label}</span>
                         <span className="font-mono">
                           {count} ({pct}%)
                         </span>
                       </div>
-                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-bg-sunken">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{ width: `${pct}%`, backgroundColor: meta.badgeHex }}
@@ -1426,8 +1390,8 @@ export default function AdminPage() {
                 })}
               </div>
 
-              <div className="space-y-3 border-t border-slate-200 pt-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <div className="space-y-3 border-t border-separator pt-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted">
                   By Maintenance Status
                 </h3>
                 {Object.entries(STATUS_META).map(([key, meta]) => {
@@ -1435,13 +1399,13 @@ export default function AdminPage() {
                   const pct = potholes.length > 0 ? Math.round((count / potholes.length) * 100) : 0;
                   return (
                     <div key={key} className="space-y-1">
-                      <div className="flex justify-between text-xs font-semibold">
+                      <div className="flex justify-between text-xs font-semibold text-text-primary">
                         <span>{meta.label}</span>
                         <span className="font-mono">
                           {count} ({pct}%)
                         </span>
                       </div>
-                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-bg-sunken">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{ width: `${pct}%`, backgroundColor: meta.color }}
@@ -1453,11 +1417,10 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* Global Driver Alert Thresholds & Supabase Diagnostics */}
             <div className="glass-panel-strong space-y-5 rounded-3xl p-5">
-              <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
-                <Settings className="h-5 w-5 text-blue-600" aria-hidden="true" />
-                <h2 className="text-base font-bold text-slate-900">
+              <div className="flex items-center gap-2 border-b border-separator pb-3">
+                <Settings className="h-5 w-5 text-accent-text" aria-hidden="true" />
+                <h2 className="text-base font-bold text-text-primary">
                   Driver Alert Thresholds &amp; Backend Status
                 </h2>
               </div>
@@ -1465,7 +1428,7 @@ export default function AdminPage() {
               <form onSubmit={handleSaveSettings} className="space-y-3.5">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="cfg-warn" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="cfg-warn" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Default Warning Radius (m)
                     </label>
                     <input
@@ -1477,11 +1440,11 @@ export default function AdminPage() {
                       onChange={(e) =>
                         setSettings((s) => ({ ...s, default_warning_radius_m: Number(e.target.value) }))
                       }
-                      className="font-mono min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                     />
                   </div>
                   <div>
-                    <label htmlFor="cfg-crit" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="cfg-crit" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Critical Close Alert (m)
                     </label>
                     <input
@@ -1493,14 +1456,14 @@ export default function AdminPage() {
                       onChange={(e) =>
                         setSettings((s) => ({ ...s, critical_alert_radius_m: Number(e.target.value) }))
                       }
-                      className="font-mono min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="cfg-spd" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="cfg-spd" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Default Speed Advisory (km/h)
                     </label>
                     <input
@@ -1512,11 +1475,11 @@ export default function AdminPage() {
                       onChange={(e) =>
                         setSettings((s) => ({ ...s, default_speed_limit_kmh: Number(e.target.value) }))
                       }
-                      className="font-mono min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                     />
                   </div>
                   <div>
-                    <label htmlFor="cfg-g" className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label htmlFor="cfg-g" className="mb-1 block text-xs font-semibold text-text-secondary">
                       Global Crash Threshold (G)
                     </label>
                     <input
@@ -1529,7 +1492,7 @@ export default function AdminPage() {
                       onChange={(e) =>
                         setSettings((s) => ({ ...s, accident_g_threshold: Number(e.target.value) }))
                       }
-                      className="font-mono min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      className="font-mono min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                     />
                   </div>
                 </div>
@@ -1542,30 +1505,30 @@ export default function AdminPage() {
                     onChange={(e) =>
                       setSettings((s) => ({ ...s, enable_voice_alerts: e.target.checked }))
                     }
-                    className="h-5 w-5 cursor-pointer accent-blue-600"
+                    className="h-5 w-5 cursor-pointer accent-accent-solid"
                   />
-                  <label htmlFor="cfg-voice" className="cursor-pointer text-sm font-medium text-slate-800">
+                  <label htmlFor="cfg-voice" className="cursor-pointer text-sm font-medium text-text-primary">
                     Enable spoken &quot;Reduce Speed&quot; voice advisories by default
                   </label>
                 </div>
 
                 <button
                   type="submit"
-                  className="min-h-11 cursor-pointer rounded-xl bg-blue-600 px-5 py-2 text-sm font-bold text-white hover:bg-blue-700"
+                  className="min-h-11 cursor-pointer rounded-xl bg-accent-solid px-5 py-2 text-sm font-bold text-text-on-accent hover:bg-accent-solid-hover"
                 >
                   Save Global Settings
                 </button>
               </form>
 
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
-                <p className="font-bold text-slate-900">
+              <div className="rounded-2xl border border-border-subtle bg-bg-sunken p-4 text-xs text-text-secondary">
+                <p className="font-bold text-text-primary">
                   Backend Mode:{' '}
-                  {isSupabaseConfigured ? 'Connected to Supabase' : 'Local Sandbox (Pre-Supabase)'}
+                  {isSupabaseConfigured ? 'Connected to Supabase' : 'Local Sandbox'}
                 </p>
                 <p className="mt-1">
                   {isSupabaseConfigured
-                    ? 'Potholes and accident SOS events are syncing live with your Supabase PostgreSQL & Realtime channels.'
-                    : 'Currently persisting changes in browser storage so you can test everything immediately. When ready, run supabase/schema.sql in Supabase and add VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY to .env / Vercel.'}
+                    ? 'Potholes and accident SOS events sync live with Supabase PostgreSQL & Realtime.'
+                    : 'Running on local browser storage.'}
                 </p>
               </div>
             </div>

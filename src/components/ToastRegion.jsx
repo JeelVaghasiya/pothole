@@ -12,18 +12,18 @@ function ToastItem({ toast, onDismiss }) {
         el.showPopover();
       }
     } catch {
-      // Progressive enhancement fallback if popover API is unavailable
+      // Progressive enhancement fallback
     }
   }, []);
 
   const palette =
     toast.type === 'error'
-      ? 'border-red-500/40 bg-red-950/90 text-red-50'
+      ? 'border-danger-border bg-danger-subtle text-danger-text'
       : toast.type === 'warning'
-      ? 'border-amber-500/40 bg-amber-950/90 text-amber-50'
+      ? 'border-warning-border bg-warning-subtle text-warning-text'
       : toast.type === 'success'
-      ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-50'
-      : 'border-slate-400/35 bg-slate-900/90 text-slate-50';
+      ? 'border-success-border bg-success-subtle text-success-text'
+      : 'border-border-default bg-bg-surface text-text-primary';
 
   const Icon =
     toast.type === 'error' || toast.type === 'warning'
@@ -37,20 +37,20 @@ function ToastItem({ toast, onDismiss }) {
       ref={ref}
       popover="manual"
       role="status"
-      className={`toast-popover pointer-events-auto relative m-0 w-full max-w-sm rounded-2xl border px-4 py-3 shadow-2xl backdrop-blur-md ${palette}`}
+      className={`toast-popover pointer-events-auto relative m-0 w-full max-w-sm rounded-2xl border px-4 py-3 shadow-xl ${palette}`}
       style={{ position: 'relative' }}
     >
       <div className="flex items-start gap-3">
         <Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          {toast.title && <p className="text-sm font-semibold leading-snug">{toast.title}</p>}
-          {toast.message && <p className="mt-0.5 text-xs text-slate-200/90">{toast.message}</p>}
+          {toast.title && <p className="text-sm font-bold leading-snug">{toast.title}</p>}
+          {toast.message && <p className="mt-0.5 text-xs opacity-90">{toast.message}</p>}
         </div>
         <button
           type="button"
           onClick={() => onDismiss(toast.id)}
           aria-label="Dismiss notification"
-          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg opacity-75 transition-opacity hover:opacity-100"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

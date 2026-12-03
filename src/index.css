@@ -1,22 +1,107 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+@theme {
+  /* Tier 1: Primitives (Perceptual OKLCH ramps computed via culori, constant hue, sRGB-safe) */
+  --color-neutral-50: #f8fafd;
+  --color-neutral-100: #eff2f6;
+  --color-neutral-200: #dde2e7;
+  --color-neutral-300: #c3cad0;
+  --color-neutral-400: #989fa6;
+  --color-neutral-500: #6d747b;
+  --color-neutral-600: #4e555b;
+  --color-neutral-700: #373d42;
+  --color-neutral-800: #1e2328;
+  --color-neutral-900: #0f1317;
+  --color-neutral-950: #05080b;
+
+  --color-cobalt-50: #eef6ff;
+  --color-cobalt-100: #d9ecff;
+  --color-cobalt-200: #afd7ff;
+  --color-cobalt-300: #75b9f8;
+  --color-cobalt-400: #2896ec;
+  --color-cobalt-500: #0078c7;
+  --color-cobalt-600: #005fa0;
+  --color-cobalt-700: #004c80;
+  --color-cobalt-800: #003962;
+  --color-cobalt-900: #002746;
+  --color-cobalt-950: #00162b;
+
+  --color-crimson-50: #fff3f1;
+  --color-crimson-200: #ffc3bd;
+  --color-crimson-600: #b90018;
+  --color-crimson-700: #920010;
+  --color-crimson-800: #6f000a;
+
+  --color-amber-50: #fef4e9;
+  --color-amber-200: #f1cea2;
+  --color-amber-600: #865600;
+  --color-amber-700: #694200;
+  --color-amber-800: #4f3100;
+
+  --color-emerald-50: #edfaf0;
+  --color-emerald-200: #b1e3bd;
+  --color-emerald-600: #00763a;
+  --color-emerald-700: #005c2c;
+  --color-emerald-800: #00441f;
+
+  /* Tier 2: Semantic Tokens (Only tier referenced in templates & components) */
+  --color-bg-page: var(--color-neutral-50);
+  --color-bg-surface: #ffffff;
+  --color-bg-raised: #ffffff;
+  --color-bg-sunken: var(--color-neutral-100);
+  --color-bg-dark: var(--color-neutral-900);
+  --color-bg-dark-sunken: var(--color-neutral-950);
+
+  --color-text-primary: var(--color-neutral-900);
+  --color-text-secondary: var(--color-neutral-700);
+  --color-text-muted: var(--color-neutral-600);
+  --color-text-disabled: var(--color-neutral-500);
+  --color-text-inverse: var(--color-neutral-50);
+  --color-text-inverse-muted: var(--color-neutral-300);
+  --color-text-on-accent: #ffffff;
+  --color-text-on-danger: #ffffff;
+  --color-text-on-warning: #ffffff;
+  --color-text-on-success: #ffffff;
+
+  --color-border-subtle: var(--color-neutral-200);
+  --color-border-default: var(--color-neutral-300);
+  --color-border-strong: var(--color-neutral-400);
+  --color-separator: var(--color-neutral-200);
+
+  --color-accent-subtle: var(--color-cobalt-50);
+  --color-accent-border: var(--color-cobalt-200);
+  --color-accent-solid: var(--color-cobalt-600);
+  --color-accent-solid-hover: var(--color-cobalt-700);
+  --color-accent-text: var(--color-cobalt-700);
+  --color-accent-on-dark: var(--color-cobalt-300);
+
+  --color-danger-subtle: var(--color-crimson-50);
+  --color-danger-border: var(--color-crimson-200);
+  --color-danger-solid: var(--color-crimson-600);
+  --color-danger-solid-hover: var(--color-crimson-700);
+  --color-danger-text: var(--color-crimson-800);
+
+  --color-warning-subtle: var(--color-amber-50);
+  --color-warning-border: var(--color-amber-200);
+  --color-warning-solid: var(--color-amber-600);
+  --color-warning-solid-hover: var(--color-amber-700);
+  --color-warning-text: var(--color-amber-800);
+
+  --color-success-subtle: var(--color-emerald-50);
+  --color-success-border: var(--color-emerald-200);
+  --color-success-solid: var(--color-emerald-600);
+  --color-success-solid-hover: var(--color-emerald-700);
+  --color-success-text: var(--color-emerald-800);
+}
+
 :root {
   --font-sans: "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --bg-canvas: #f8fafc;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-
-  --glass-bg: rgba(255, 255, 255, 0.84);
-  --glass-bg-strong: rgba(255, 255, 255, 0.94);
-  --glass-border: rgba(148, 163, 184, 0.3);
-  --glass-shadow: 0 20px 40px rgba(15, 23, 42, 0.08), 0 4px 12px rgba(15, 23, 42, 0.04);
-
-  --dark-glass-bg: rgba(15, 23, 42, 0.52);
-  --dark-glass-border: rgba(255, 255, 255, 0.14);
-  --dark-glass-shadow: 0 24px 48px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-bg-strong: rgba(255, 255, 255, 0.96);
+  --glass-shadow: 0 20px 40px rgba(15, 19, 23, 0.07), 0 2px 10px rgba(15, 19, 23, 0.04);
 }
 
 *,
@@ -30,8 +115,8 @@ body {
   margin: 0;
   padding: 0;
   font-family: var(--font-sans);
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--color-bg-page);
+  color: var(--color-text-primary);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -43,33 +128,25 @@ pre,
 }
 
 :focus-visible {
-  outline: 3px solid #2563eb;
+  outline: 3px solid var(--color-accent-solid);
   outline-offset: 2px;
 }
 
 /* Antigravity Glassmorphism Surfaces */
 .glass-panel {
   background: var(--glass-bg);
-  backdrop-filter: blur(12px) saturate(160%);
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
-  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid var(--color-border-subtle);
   box-shadow: var(--glass-shadow);
 }
 
 .glass-panel-strong {
   background: var(--glass-bg-strong);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid var(--color-border-subtle);
   box-shadow: var(--glass-shadow);
-}
-
-.spatial-glass {
-  background: var(--dark-glass-bg);
-  backdrop-filter: blur(14px) saturate(165%);
-  -webkit-backdrop-filter: blur(14px) saturate(165%);
-  border: 1px solid var(--dark-glass-border);
-  box-shadow: var(--dark-glass-shadow);
 }
 
 /* 3D Spatial Perspective & Isometric Stage */
@@ -115,7 +192,7 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgba(2, 6, 23, 0.62);
+  background: rgba(5, 8, 11, 0.56);
   backdrop-filter: blur(8px);
 }
 
@@ -180,16 +257,16 @@ dialog[open] {
 
   .rp-table tr {
     margin-block-end: 0.75rem;
-    border: 1px solid var(--glass-border);
+    border: 1px solid var(--color-border-subtle);
     border-radius: 0.875rem;
     padding: 0.75rem;
-    background: var(--glass-bg-strong);
+    background: var(--color-bg-surface);
   }
 
   .rp-table td[data-label]::before {
     content: attr(data-label) ": ";
     font-weight: 600;
-    color: var(--text-secondary);
+    color: var(--color-text-secondary);
     margin-inline-end: 0.35rem;
   }
 }
@@ -202,7 +279,7 @@ dialog[open] {
 
 .leaflet-control-attribution {
   font-size: 10px !important;
-  background: rgba(255, 255, 255, 0.78) !important;
+  background: rgba(255, 255, 255, 0.82) !important;
   backdrop-filter: blur(4px);
 }
 

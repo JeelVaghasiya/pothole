@@ -118,18 +118,17 @@ export default function AccidentSosDialog({
       closedby="none"
       className="w-full max-w-lg rounded-3xl shadow-2xl"
     >
-      <div className="overflow-hidden rounded-3xl border-2 border-red-500/60 bg-slate-950 text-white shadow-2xl">
-        {/* Urgent Header */}
-        <div className="bg-gradient-to-r from-red-600 via-red-700 to-rose-700 px-6 py-5">
+      <div className="overflow-hidden rounded-3xl border border-danger-border bg-bg-dark-sunken text-text-inverse shadow-2xl">
+        <div className="bg-danger-solid px-6 py-5 text-text-on-danger">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/20">
-              <AlertOctagon className="h-7 w-7 text-white" aria-hidden="true" />
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-bg-dark-sunken/25">
+              <AlertOctagon className="h-7 w-7 text-text-on-danger" aria-hidden="true" />
             </div>
             <div>
-              <p className="text-xs font-bold tracking-wider uppercase text-red-100">
+              <p className="text-xs font-bold tracking-wider uppercase opacity-90">
                 {phase === 'dispatched' ? 'Emergency Alert Logged & Active' : 'Collision / Severe Impact Detected'}
               </p>
-              <h1 id="sos-dialog-title" className="text-xl font-bold leading-tight text-white">
+              <h1 id="sos-dialog-title" className="text-xl font-bold leading-tight text-text-on-danger">
                 {phase === 'dispatched'
                   ? 'Emergency Contact Notified'
                   : `Auto-SOS in ${secondsLeft}s`}
@@ -138,48 +137,46 @@ export default function AccidentSosDialog({
           </div>
         </div>
 
-        {/* Telemetry Summary */}
         <div className="space-y-4 p-6">
           <div className="grid grid-cols-3 gap-2.5 text-center">
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-              <p className="text-[11px] font-medium text-slate-400">Impact Force</p>
-              <p className="font-mono mt-0.5 text-lg font-bold text-red-400">
+            <div className="rounded-2xl border border-neutral-800 bg-bg-dark p-3">
+              <p className="text-[11px] font-medium text-text-inverse-muted">Impact Force</p>
+              <p className="font-mono mt-0.5 text-lg font-bold text-danger-border">
                 {accidentContext?.impactGForce ?? 0}G
               </p>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-              <p className="text-[11px] font-medium text-slate-400">Pre-Impact</p>
-              <p className="font-mono mt-0.5 text-lg font-bold text-amber-300">
+            <div className="rounded-2xl border border-neutral-800 bg-bg-dark p-3">
+              <p className="text-[11px] font-medium text-text-inverse-muted">Pre-Impact</p>
+              <p className="font-mono mt-0.5 text-lg font-bold text-warning-border">
                 {accidentContext?.speedBeforeKmh ?? 0} <span className="text-xs">km/h</span>
               </p>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-              <p className="text-[11px] font-medium text-slate-400">Trigger</p>
-              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-200">
+            <div className="rounded-2xl border border-neutral-800 bg-bg-dark p-3">
+              <p className="text-[11px] font-medium text-text-inverse-muted">Trigger</p>
+              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-text-inverse">
                 {accidentContext?.detectionSource?.replace('_', ' ') || 'Sensor'}
               </p>
             </div>
           </div>
 
-          {/* Emergency Contact Card */}
-          <div className="rounded-2xl border border-white/10 bg-slate-900/90 p-4">
+          <div className="rounded-2xl border border-neutral-800 bg-bg-dark p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <p className="text-xs font-semibold uppercase tracking-wider text-text-inverse-muted">
                   Primary Emergency Contact
                 </p>
-                <p className="mt-1 text-base font-bold text-white">
+                <p className="mt-1 text-base font-bold text-text-inverse">
                   {contact?.primary_name || 'Emergency Contact'}{' '}
-                  <span className="text-xs font-normal text-slate-400">
+                  <span className="text-xs font-normal text-text-inverse-muted">
                     ({contact?.primary_relation || 'ICE'})
                   </span>
                 </p>
-                <p className="font-mono text-sm text-sky-300">{contact?.primary_phone || 'Not configured'}</p>
+                <p className="font-mono text-sm text-accent-on-dark">{contact?.primary_phone || 'Not configured'}</p>
               </div>
-              <Activity className="h-5 w-5 text-red-400" aria-hidden="true" />
+              <Activity className="h-5 w-5 text-danger-border" aria-hidden="true" />
             </div>
-            <div className="mt-3 flex items-center gap-2 border-t border-white/10 pt-2.5 text-xs text-slate-300">
-              <MapPin className="h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+            <div className="mt-3 flex items-center gap-2 border-t border-neutral-800 pt-2.5 text-xs text-text-inverse-muted">
+              <MapPin className="h-4 w-4 shrink-0 text-danger-border" aria-hidden="true" />
               <span className="font-mono truncate">
                 {lat}, {lng}
               </span>
@@ -192,7 +189,7 @@ export default function AccidentSosDialog({
                 type="button"
                 autoFocus
                 onClick={onCancelFalseAlarm}
-                className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 py-3.5 text-base font-bold text-slate-950 transition-colors hover:bg-emerald-400"
+                className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-success-solid px-5 py-3.5 text-base font-bold text-text-on-success transition-colors hover:bg-success-solid-hover"
               >
                 <ShieldCheck className="h-5 w-5" aria-hidden="true" />
                 I&apos;m OK, Cancel SOS
@@ -201,7 +198,7 @@ export default function AccidentSosDialog({
               <button
                 type="button"
                 onClick={handleDispatchNow}
-                className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-red-500/50 bg-red-600/20 px-5 py-3 text-sm font-semibold text-red-200 transition-colors hover:bg-red-600/35"
+                className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-danger-border bg-bg-dark px-5 py-3 text-sm font-semibold text-danger-border transition-colors hover:bg-danger-solid hover:text-text-on-danger"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
                 Send Emergency Alert Now
@@ -210,23 +207,23 @@ export default function AccidentSosDialog({
           )}
 
           {phase === 'sending' && (
-            <div className="rounded-2xl bg-red-500/15 p-4 text-center text-sm font-semibold text-red-200">
+            <div className="rounded-2xl border border-danger-border bg-bg-dark p-4 text-center text-sm font-semibold text-text-inverse">
               Logging incident GPS telemetry &amp; notifying emergency contact...
             </div>
           )}
 
           {phase === 'dispatched' && (
             <div className="space-y-3">
-              <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
+              <div className="rounded-2xl border border-success-border bg-bg-dark p-3.5 text-xs text-text-inverse">
                 <p>
                   Incident logged{dispatchedRecord?.id ? ` (#${String(dispatchedRecord.id).slice(0, 8)})` : ''} with
                   live coordinates and shared with Emergency Services.
                 </p>
-                <div className="mt-2 flex items-center justify-between rounded-xl bg-slate-950/70 px-3 py-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                <div className="mt-2 flex items-center justify-between rounded-xl bg-bg-dark-sunken px-3 py-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-text-inverse-muted">
                     Shield / EMS Verification Code:
                   </span>
-                  <span className="font-mono text-lg font-extrabold tracking-widest text-amber-300">
+                  <span className="font-mono text-lg font-extrabold tracking-widest text-warning-border">
                     {pinCode}
                   </span>
                 </div>
@@ -236,7 +233,7 @@ export default function AccidentSosDialog({
                 {cleanPhone && (
                   <a
                     href={`tel:${cleanPhone}`}
-                    className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-red-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-red-500"
+                    className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-danger-solid px-4 py-3 text-sm font-bold text-text-on-danger transition-colors hover:bg-danger-solid-hover"
                   >
                     <PhoneCall className="h-4 w-4" aria-hidden="true" />
                     Call {contact?.primary_name?.split(' ')[0] || 'Contact'}
@@ -246,7 +243,7 @@ export default function AccidentSosDialog({
                 {cleanPhone && (
                   <a
                     href={`sms:${cleanPhone}?body=${smsBody}`}
-                    className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-500"
+                    className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent transition-colors hover:bg-accent-solid-hover"
                   >
                     <MessageSquare className="h-4 w-4" aria-hidden="true" />
                     Send GPS SMS
@@ -258,16 +255,16 @@ export default function AccidentSosDialog({
                 <button
                   type="button"
                   onClick={handleCopySos}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/10"
+                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-neutral-700 bg-bg-dark px-4 py-2 text-xs font-semibold text-text-inverse transition-colors hover:bg-neutral-800"
                 >
-                  {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                  {copied ? <Check className="h-4 w-4 text-success-border" /> : <Copy className="h-4 w-4" />}
                   {copied ? 'SOS Coordinates Copied' : 'Copy SOS Details'}
                 </button>
 
                 <button
                   type="button"
                   onClick={onCloseAfterDispatch}
-                  className="min-h-11 cursor-pointer rounded-xl bg-slate-800 px-5 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-700"
+                  className="min-h-11 cursor-pointer rounded-xl bg-bg-surface px-5 py-2 text-xs font-semibold text-text-primary transition-colors hover:bg-bg-sunken"
                 >
                   Return to Map
                 </button>

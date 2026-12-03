@@ -24,12 +24,12 @@ import {
 import { formatDistance, haversineDistanceMeters } from '../lib/geo';
 
 const STATUS_BADGE = {
-  active_sos: 'bg-red-500/15 text-red-700 border-red-500/30',
-  acknowledged: 'bg-amber-500/15 text-amber-800 border-amber-500/30',
-  dispatched: 'bg-blue-500/15 text-blue-700 border-blue-500/30',
-  on_scene: 'bg-indigo-500/15 text-indigo-700 border-indigo-500/30',
-  resolved: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30',
-  false_alarm: 'bg-slate-500/15 text-slate-700 border-slate-500/30',
+  active_sos: 'bg-danger-subtle text-danger-text border-danger-border',
+  acknowledged: 'bg-warning-subtle text-warning-text border-warning-border',
+  dispatched: 'bg-accent-subtle text-accent-text border-accent-border',
+  on_scene: 'bg-accent-subtle text-accent-text border-accent-border',
+  resolved: 'bg-success-subtle text-success-text border-success-border',
+  false_alarm: 'bg-bg-sunken text-text-secondary border-border-default',
 };
 
 export default function EmergencyDashboard({ session, activeSection, pushToast }) {
@@ -164,17 +164,16 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
 
   return (
     <main ref={emsRef} className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-      {/* EMS Header Strip */}
       <section className="glass-panel-strong flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-red-600 text-white shadow-md shadow-red-600/25">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-danger-solid text-text-on-danger">
             <Ambulance className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-xl font-bold tracking-tight text-text-primary">
               Emergency Services Dispatch Center
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-text-secondary">
               {session?.station_name || 'EMS Rapid Unit 108'}
             </p>
           </div>
@@ -184,15 +183,15 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
           <button
             type="button"
             onClick={handleSimulateIncomingSos}
-            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100"
+            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-bold text-text-primary hover:bg-bg-sunken"
           >
-            <Siren className="h-3.5 w-3.5" aria-hidden="true" />
+            <Siren className="h-3.5 w-3.5 text-danger-text" aria-hidden="true" />
             Test SOS
           </button>
           <button
             type="button"
             onClick={loadData}
-            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             Refresh
@@ -200,40 +199,38 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
         </div>
       </section>
 
-      {/* Summary KPIs */}
       <section className="antigravity-perspective grid grid-cols-1 gap-4 sm:grid-cols-3">
         <TiltCard className="ems-kpi glass-panel-strong rounded-2xl p-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-muted">
             Requested Assistance Cases
           </p>
-          <p className="font-mono mt-1.5 text-3xl font-extrabold text-red-600">{requestedCases.length}</p>
+          <p className="font-mono mt-1.5 text-3xl font-extrabold text-danger-text">{requestedCases.length}</p>
         </TiltCard>
         <TiltCard className="ems-kpi glass-panel-strong rounded-2xl p-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-muted">
             Shield-Verified Incidents
           </p>
-          <p className="font-mono mt-1.5 text-3xl font-extrabold text-indigo-600">
+          <p className="font-mono mt-1.5 text-3xl font-extrabold text-accent-text">
             {accidents.filter((a) => a.shield_verified).length}
           </p>
         </TiltCard>
         <TiltCard className="ems-kpi glass-panel-strong rounded-2xl p-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-muted">
             Dispatched / Resolved
           </p>
-          <p className="font-mono mt-1.5 text-3xl font-extrabold text-emerald-600">
+          <p className="font-mono mt-1.5 text-3xl font-extrabold text-success-text">
             {accidents.filter((a) => ['dispatched', 'on_scene', 'resolved'].includes(a.status)).length}
           </p>
         </TiltCard>
       </section>
 
-      {/* Map of Nearby Accident Alerts */}
       {(activeSection === 'alerts' || activeSection === 'dispatch') && (
         <section className="glass-panel-strong overflow-hidden rounded-3xl">
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-            <h2 className="text-sm font-bold text-slate-900">
+          <div className="flex items-center justify-between border-b border-separator px-5 py-3">
+            <h2 className="text-sm font-bold text-text-primary">
               Nearby Accident Alerts Map ({nearbyAlerts.length})
             </h2>
-            <span className="text-xs text-slate-500">Red SOS pulses show active crash coordinates</span>
+            <span className="text-xs text-text-muted">Red SOS markers show crash coordinates</span>
           </div>
           <div className="h-[260px] w-full sm:h-[360px]">
             <LeafletMap
@@ -248,11 +245,10 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
         </section>
       )}
 
-      {/* Unique Code System & Requested Assistance Cases */}
       <section className="glass-panel-strong rounded-3xl p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-            <KeyRound className="h-5 w-5 text-blue-600" aria-hidden="true" />
+          <h2 className="flex items-center gap-2 text-base font-bold text-text-primary">
+            <KeyRound className="h-5 w-5 text-accent-text" aria-hidden="true" />
             {activeSection === 'alerts'
               ? 'Nearby Accident Alerts'
               : 'Requested Assistance PIN Verification'}
@@ -260,7 +256,7 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
         </div>
 
         {nearbyAlerts.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm text-slate-500">
+          <div className="rounded-2xl border border-dashed border-border-default bg-bg-sunken p-10 text-center text-sm text-text-muted">
             No active accident requests.
           </div>
         ) : (
@@ -268,7 +264,7 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
             {nearbyAlerts.map((item) => (
               <article
                 key={item.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center"
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-border-subtle bg-bg-surface p-4 shadow-sm lg:flex-row lg:items-center"
               >
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -280,35 +276,34 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
                       {item.status.replace('_', ' ')}
                     </span>
                     {item.shield_verified && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-accent-border bg-accent-subtle px-2.5 py-0.5 text-[11px] font-bold text-accent-text">
                         <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                         SHIELD VERIFIED
                       </span>
                     )}
-                    <span className="text-sm font-bold text-slate-900">{item.driver_name}</span>
-                    <span className="font-mono text-xs font-semibold text-blue-700">
+                    <span className="text-sm font-bold text-text-primary">{item.driver_name}</span>
+                    <span className="font-mono text-xs font-semibold text-accent-text">
                       {formatDistance(item.distanceM)} away
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-700">
-                    Impact: <strong className="text-red-600">{item.impact_g_force}G</strong> · Speed:{' '}
+                  <p className="text-xs text-text-secondary">
+                    Impact: <strong className="text-danger-text">{item.impact_g_force}G</strong> · Speed:{' '}
                     <strong>{item.speed_before_kmh} km/h</strong> · Coordinates:{' '}
                     <span className="font-mono">
                       {Number(item.latitude).toFixed(5)}, {Number(item.longitude).toFixed(5)}
                     </span>
                   </p>
 
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-text-secondary">
                     ICE: <strong>{item.emergency_contact_name}</strong> ({item.emergency_contact_phone}) ·{' '}
                     PIN:{' '}
-                    <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono font-bold text-amber-900">
+                    <code className="rounded border border-warning-border bg-warning-subtle px-1.5 py-0.5 font-mono font-bold text-warning-text">
                       {item.verification_code}
                     </code>
                   </p>
                 </div>
 
-                {/* Uber/Ola Style PIN Verification & Action Controls */}
                 <div className="flex flex-wrap items-center gap-2">
                   {item.status === 'active_sos' || item.status === 'acknowledged' ? (
                     <div className="flex items-center gap-1.5">
@@ -325,12 +320,12 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
                         onChange={(e) =>
                           setPinInputs((p) => ({ ...p, [item.id]: e.target.value }))
                         }
-                        className="font-mono h-10 w-28 rounded-xl border border-slate-300 px-3 text-center text-sm font-bold tracking-widest"
+                        className="font-mono h-10 w-28 rounded-xl border border-border-default bg-bg-surface px-3 text-center text-sm font-bold tracking-widest text-text-primary"
                       />
                       <button
                         type="button"
                         onClick={() => handlePinVerify(item.id)}
-                        className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-bold text-white hover:bg-blue-700"
+                        className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-accent-solid px-3.5 text-xs font-bold text-text-on-accent hover:bg-accent-solid-hover"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Verify &amp; Dispatch
@@ -343,15 +338,15 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
                     onClick={() =>
                       setFlyToTarget({ lat: item.latitude, lng: item.longitude, zoom: 17, ts: Date.now() })
                     }
-                    className="flex h-10 cursor-pointer items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="flex h-10 cursor-pointer items-center gap-1 rounded-xl border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-bg-sunken"
                   >
-                    <MapPin className="h-3.5 w-3.5 text-red-600" aria-hidden="true" />
+                    <MapPin className="h-3.5 w-3.5 text-danger-text" aria-hidden="true" />
                     Locate
                   </button>
 
                   <a
                     href={`tel:${String(item.emergency_contact_phone).replace(/[^\d+]/g, '')}`}
-                    className="flex h-10 items-center gap-1 rounded-xl bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700"
+                    className="flex h-10 items-center gap-1 rounded-xl bg-danger-solid px-3 text-xs font-bold text-text-on-danger hover:bg-danger-solid-hover"
                   >
                     <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
                     Call
@@ -361,7 +356,7 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
                     aria-label={`Update status for ${item.driver_name}`}
                     value={item.status}
                     onChange={(e) => handleStatusChange(item.id, e.target.value)}
-                    className="h-10 cursor-pointer rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold"
+                    className="h-10 cursor-pointer rounded-xl border border-border-default bg-bg-surface px-2.5 text-xs font-semibold text-text-primary"
                   >
                     <option value="active_sos">Active SOS</option>
                     <option value="acknowledged">Acknowledged</option>

@@ -6,26 +6,26 @@ const ROLE_META = {
     title: 'Driver Portal',
     subtitle: 'Navigation, 100m pothole alerts & Shield SOS',
     Icon: Car,
-    accent: 'bg-blue-600 text-white',
+    iconClasses: 'bg-accent-solid text-text-on-accent',
   },
   gov_admin: {
     title: 'Government Admin Portal',
     subtitle: 'Complaints, issue resolution & road hazard map',
     Icon: Landmark,
-    accent: 'bg-amber-600 text-white',
+    iconClasses: 'bg-bg-dark text-text-inverse',
   },
   emergency_services: {
     title: 'Emergency Services Portal',
     subtitle: 'PIN-verified rescue dispatch & crash alerts',
     Icon: Ambulance,
-    accent: 'bg-red-600 text-white',
+    iconClasses: 'bg-danger-solid text-text-on-danger',
   },
 };
 
 export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
   const dialogRef = useRef(null);
   const titleId = useId();
-  const [mode, setMode] = useState('signup'); // signup | signin
+  const [mode, setMode] = useState('signup');
   const [form, setForm] = useState({
     full_name: '',
     email: '',
@@ -110,10 +110,10 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
             ? 'Aarav Patel'
             : role === 'gov_admin'
             ? 'Officer R. Sharma'
-            : 'EMS Unit 108 — Central',
+            : 'EMS Unit 108',
         email: `${role}@roadkavach.demo`,
         phone: '+91 98765 43210',
-        vehicle_info: role === 'driver' ? 'GJ-01-RK-2026 (Sedan)' : '',
+        vehicle_info: role === 'driver' ? 'GJ-01-RK-2026' : '',
         blood_group: role === 'driver' ? 'O+' : '',
         station_name: role === 'emergency_services' ? 'Civil Hospital Trauma 108' : '',
         location_sharing_enabled: true,
@@ -132,31 +132,30 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
       closedby="any"
       className="w-full max-w-lg rounded-3xl shadow-2xl"
     >
-      <div className="glass-panel-strong rounded-3xl bg-white p-6 text-slate-900">
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="glass-panel-strong rounded-3xl bg-bg-surface p-6 text-text-primary">
+        <div className="flex items-start justify-between gap-4 border-b border-separator pb-4">
           <div className="flex items-center gap-3">
-            <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${meta.accent}`}>
+            <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${meta.iconClasses}`}>
               <RoleIcon className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h1 id={titleId} className="text-lg font-bold text-slate-900">
+              <h1 id={titleId} className="text-lg font-bold text-text-primary">
                 {meta.title}
               </h1>
-              <p className="text-xs text-slate-600">{meta.subtitle}</p>
+              <p className="text-xs text-text-secondary">{meta.subtitle}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Close sign up dialog"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-text-muted hover:bg-bg-sunken hover:text-text-primary"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Mode Switch */}
-        <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
+        <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-bg-sunken p-1">
           {[
             { id: 'signup', label: 'Sign Up' },
             { id: 'signin', label: 'Sign In' },
@@ -169,7 +168,7 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
                 setError('');
               }}
               className={`min-h-10 cursor-pointer rounded-xl text-xs font-bold transition-colors ${
-                mode === tab.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                mode === tab.id ? 'bg-bg-surface text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               {tab.label}
@@ -180,8 +179,8 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           {mode === 'signup' && (
             <div>
-              <label htmlFor="ra-name" className="mb-1 block text-xs font-semibold text-slate-700">
-                Full Name <span className="text-red-600">*</span>
+              <label htmlFor="ra-name" className="mb-1 block text-xs font-semibold text-text-secondary">
+                Full Name <span className="text-danger-text">*</span>
               </label>
               <input
                 id="ra-name"
@@ -189,15 +188,15 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
                 autoComplete="name"
                 value={form.full_name}
                 onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
-                placeholder={role === 'emergency_services' ? 'e.g., Unit Lead Vikram' : 'e.g., Aarav Patel'}
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
+                placeholder={role === 'emergency_services' ? 'Unit Lead Vikram' : 'Aarav Patel'}
+                className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2 text-sm text-text-primary"
               />
             </div>
           )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="ra-phone" className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="ra-phone" className="mb-1 block text-xs font-semibold text-text-secondary">
                 Registered Mobile Number
               </label>
               <input
@@ -208,11 +207,11 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
                 value={form.phone}
                 onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                 placeholder="+91 98765 43210"
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
+                className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2 text-sm text-text-primary"
               />
             </div>
             <div>
-              <label htmlFor="ra-email" className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="ra-email" className="mb-1 block text-xs font-semibold text-text-secondary">
                 Email Address
               </label>
               <input
@@ -222,7 +221,7 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
                 value={form.email}
                 onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                 placeholder="name@example.com"
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
+                className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2 text-sm text-text-primary"
               />
             </div>
           </div>
@@ -230,8 +229,8 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
           {mode === 'signup' && role === 'driver' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="ra-vehicle" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Vehicle Number / Type
+                <label htmlFor="ra-vehicle" className="mb-1 block text-xs font-semibold text-text-secondary">
+                  Vehicle Number
                 </label>
                 <input
                   id="ra-vehicle"
@@ -239,18 +238,18 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
                   value={form.vehicle_info}
                   onChange={(e) => setForm((f) => ({ ...f, vehicle_info: e.target.value }))}
                   placeholder="GJ-01-XX-1234"
-                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
+                  className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2 text-sm text-text-primary"
                 />
               </div>
               <div>
-                <label htmlFor="ra-blood" className="mb-1 block text-xs font-semibold text-slate-700">
+                <label htmlFor="ra-blood" className="mb-1 block text-xs font-semibold text-text-secondary">
                   Blood Group
                 </label>
                 <select
                   id="ra-blood"
                   value={form.blood_group}
                   onChange={(e) => setForm((f) => ({ ...f, blood_group: e.target.value }))}
-                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary"
                 >
                   <option value="">Select</option>
                   {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => (
@@ -265,28 +264,28 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
 
           {mode === 'signup' && role === 'emergency_services' && (
             <div>
-              <label htmlFor="ra-station" className="mb-1 block text-xs font-semibold text-slate-700">
-                Emergency Station / Unit Name
+              <label htmlFor="ra-station" className="mb-1 block text-xs font-semibold text-text-secondary">
+                Emergency Station Name
               </label>
               <input
                 id="ra-station"
                 type="text"
                 value={form.station_name}
                 onChange={(e) => setForm((f) => ({ ...f, station_name: e.target.value }))}
-                placeholder="e.g., 108 Trauma Response Unit — Zone 4"
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
+                placeholder="108 Trauma Unit"
+                className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2 text-sm text-text-primary"
               />
             </div>
           )}
 
           {mode === 'signup' && role === 'driver' && (
-            <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs">
+            <div className="space-y-2 rounded-2xl border border-border-subtle bg-bg-sunken p-3 text-xs text-text-primary">
               <label className="flex cursor-pointer items-center gap-2.5">
                 <input
                   type="checkbox"
                   checked={form.location_sharing_enabled}
                   onChange={(e) => setForm((f) => ({ ...f, location_sharing_enabled: e.target.checked }))}
-                  className="h-4 w-4 accent-blue-600"
+                  className="h-4 w-4 accent-accent-solid"
                 />
                 <span>Allow live GPS location sharing for pothole alerts &amp; Shield</span>
               </label>
@@ -295,7 +294,7 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
                   type="checkbox"
                   checked={form.sms_permission_enabled}
                   onChange={(e) => setForm((f) => ({ ...f, sms_permission_enabled: e.target.checked }))}
-                  className="h-4 w-4 accent-blue-600"
+                  className="h-4 w-4 accent-accent-solid"
                 />
                 <span>Allow automated emergency SMS alerts with verification code</span>
               </label>
@@ -303,7 +302,7 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
           )}
 
           {error && (
-            <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700">
+            <p role="alert" className="rounded-xl border border-danger-border bg-danger-subtle px-3 py-2 text-xs text-danger-text">
               {error}
             </p>
           )}
@@ -312,7 +311,7 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
             <button
               type="submit"
               disabled={loading}
-              className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
+              className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent transition-colors hover:bg-accent-solid-hover disabled:opacity-60"
             >
               <span>{loading ? 'Connecting...' : mode === 'signup' ? 'Create Account & Continue' : 'Sign In'}</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -322,9 +321,9 @@ export default function RoleAuthDialog({ open, role, onSuccess, onClose }) {
               type="button"
               disabled={loading}
               onClick={handleDemoEnter}
-              className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-default bg-bg-sunken px-4 text-xs font-semibold text-text-secondary transition-colors hover:text-text-primary"
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5 text-success-text" aria-hidden="true" />
               <span>Quick Demo Access ({meta.title.replace(' Portal', '')})</span>
             </button>
           </div>

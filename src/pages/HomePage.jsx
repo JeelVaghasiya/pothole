@@ -38,24 +38,21 @@ const ROLE_OPTIONS = [
     title: 'A. Sign Up as a Driver',
     subtitle: 'Navigate around potholes and send SOS alerts.',
     Icon: Car,
-    iconBg: 'bg-blue-500/20 text-blue-300 border-blue-400/30',
-    glow: 'hover:border-blue-400/60',
+    iconClasses: 'bg-accent-subtle text-accent-text border-accent-border',
   },
   {
     role: 'gov_admin',
     title: 'B. Sign Up as a Government Admin',
     subtitle: 'Review complaints and track road repairs.',
     Icon: Landmark,
-    iconBg: 'bg-amber-500/20 text-amber-300 border-amber-400/30',
-    glow: 'hover:border-amber-400/60',
+    iconClasses: 'bg-bg-sunken text-text-primary border-border-default',
   },
   {
     role: 'emergency_services',
     title: 'C. Sign Up Emergency Services',
     subtitle: 'Verify incident codes and dispatch help.',
     Icon: Ambulance,
-    iconBg: 'bg-rose-500/20 text-rose-300 border-rose-400/30',
-    glow: 'hover:border-rose-400/60',
+    iconClasses: 'bg-danger-subtle text-danger-text border-danger-border',
   },
 ];
 
@@ -101,7 +98,6 @@ export default function HomePage() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // GSAP Antigravity staggered entrances, ScrollTrigger float-in, and background parallax
   useEffect(() => {
     if (session || !landingRef.current) return;
     const prefersReduced =
@@ -110,29 +106,29 @@ export default function HomePage() {
 
     const ctx = gsap.context(() => {
       gsap.from('.ag-hero-item', {
-        y: 22,
+        y: 20,
         opacity: 0,
-        duration: 0.65,
+        duration: 0.6,
         stagger: 0.1,
         ease: 'power3.out',
       });
 
       gsap.from('.ag-role-card', {
-        y: 28,
-        rotateX: 8,
+        y: 26,
+        rotateX: 7,
         opacity: 0,
-        duration: 0.6,
+        duration: 0.55,
         stagger: 0.1,
         ease: 'power3.out',
-        delay: 0.15,
+        delay: 0.12,
       });
 
       gsap.utils.toArray('.ag-scroll-float').forEach((el) => {
         gsap.from(el, {
-          y: 36,
-          rotation: 1.2,
+          y: 30,
+          rotation: 1,
           opacity: 0,
-          duration: 0.7,
+          duration: 0.65,
           ease: 'power3.out',
           scrollTrigger: {
             trigger: el,
@@ -143,7 +139,7 @@ export default function HomePage() {
       });
 
       gsap.to('.ag-parallax-orb', {
-        yPercent: -18,
+        yPercent: -16,
         ease: 'none',
         scrollTrigger: {
           trigger: landingRef.current,
@@ -177,7 +173,7 @@ export default function HomePage() {
 
   if (session) {
     return (
-      <div className="min-h-[100dvh] bg-slate-100 text-slate-900">
+      <div className="min-h-[100dvh] bg-bg-page text-text-primary">
         <HamburgerNav
           session={session}
           activeSection={activeSection}
@@ -218,29 +214,29 @@ export default function HomePage() {
   return (
     <div
       ref={landingRef}
-      className="relative min-h-[100dvh] overflow-x-hidden bg-[#060b16] text-slate-100"
+      className="relative min-h-[100dvh] overflow-x-hidden bg-bg-page text-text-primary"
     >
-      {/* Parallax Ambient Depth Layers */}
+      {/* Subtle Architectural Neutral Depth Layer */}
       <div
         aria-hidden="true"
-        className="ag-parallax-orb pointer-events-none fixed -top-36 -left-28 h-[28rem] w-[28rem] rounded-full bg-blue-600/20 blur-3xl"
+        className="ag-parallax-orb pointer-events-none fixed -top-40 -left-32 h-[28rem] w-[28rem] rounded-full bg-accent-subtle opacity-90 blur-3xl"
       />
       <div
         aria-hidden="true"
-        className="ag-parallax-orb pointer-events-none fixed top-1/3 -right-28 h-[26rem] w-[26rem] rounded-full bg-sky-500/12 blur-3xl"
+        className="ag-parallax-orb pointer-events-none fixed top-1/3 -right-32 h-[24rem] w-[24rem] rounded-full bg-bg-sunken opacity-90 blur-3xl"
       />
 
       {/* Top-Left Brand & Tagline */}
       <header className="relative z-10 mx-auto max-w-6xl px-5 pt-7 sm:px-8">
         <div className="ag-hero-item flex items-center gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-600/30">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-solid text-text-on-accent shadow-sm">
             <ShieldCheck className="h-6 w-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+            <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
               RoadKavachIndia
             </h1>
-            <p className="text-sm font-medium text-sky-300">
+            <p className="text-sm font-semibold text-accent-text">
               “Detects the Danger. Connects the Help.”
             </p>
           </div>
@@ -248,48 +244,46 @@ export default function HomePage() {
       </header>
 
       <main className="relative z-10 mx-auto max-w-6xl px-5 pt-8 pb-14 sm:px-8 sm:pt-12">
-        {/* Direct Focal Stage + Isometric 3D Grid */}
+        {/* Focal Stage + Isometric 3D Grid */}
         <section className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
           <div className="ag-hero-item lg:col-span-7">
-            <h2 className="text-3xl font-extrabold tracking-tight text-white sm:text-5xl sm:leading-[1.12]">
+            <h2 className="text-3xl font-extrabold tracking-tight text-text-primary sm:text-5xl sm:leading-[1.12]">
               Spot potholes early. Reach help faster.
             </h2>
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base">
+            <p className="mt-4 max-w-xl text-sm leading-relaxed text-text-secondary sm:text-base">
               Drivers get 100-metre road warnings and crash SOS. Authorities see every reported
               complaint. Emergency responders verify locations and dispatch help.
             </p>
           </div>
 
-          {/* Isometric 3D Spatial Radar Preview (CSS 3D preserve-3d) */}
+          {/* Isometric 3D Radar Preview */}
           <div className="ag-hero-item iso-stage hidden h-60 items-center justify-center lg:col-span-5 lg:flex">
-            <div className="iso-grid-plane relative h-52 w-64 rounded-3xl border border-sky-400/25 bg-gradient-to-br from-slate-900/90 to-blue-950/70 p-4 shadow-2xl">
-              {/* Isometric Grid Lines */}
+            <div className="iso-grid-plane relative h-52 w-64 rounded-3xl border border-border-strong bg-bg-dark p-4 shadow-2xl">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-3xl opacity-30"
+                className="pointer-events-none absolute inset-0 rounded-3xl opacity-25"
                 style={{
                   backgroundImage:
-                    'linear-gradient(to right, rgba(56,189,248,0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,189,248,0.28) 1px, transparent 1px)',
+                    'linear-gradient(to right, #75b9f8 1px, transparent 1px), linear-gradient(to bottom, #75b9f8 1px, transparent 1px)',
                   backgroundSize: '26px 26px',
                 }}
               />
-              {/* Floating Z-Layer Telemetry Nodes */}
               <div className="iso-floating-layer relative flex h-full flex-col justify-between">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/20 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-border bg-bg-dark-sunken px-2.5 py-1 text-[10px] font-bold text-accent-on-dark">
                     <Radar className="h-3 w-3" aria-hidden="true" />
                     100m Range
                   </span>
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-red-400/50 bg-red-500/25 text-red-300 shadow-lg">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-danger-solid text-text-on-danger shadow-md">
                     <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
                 </div>
 
-                <div className="rounded-2xl border border-white/15 bg-slate-950/80 px-3.5 py-2.5 backdrop-blur-md">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-sky-400">
+                <div className="rounded-2xl border border-neutral-700 bg-bg-dark-sunken/90 px-3.5 py-2.5">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-accent-on-dark">
                     Live Safety Flow
                   </p>
-                  <p className="mt-0.5 text-xs font-semibold text-white">
+                  <p className="mt-0.5 text-xs font-semibold text-text-inverse">
                     Hazard Alert · Slow Down · Verified SOS
                   </p>
                 </div>
@@ -301,28 +295,28 @@ export default function HomePage() {
         {/* Three Options Below the Tagline: A, B, C */}
         <section aria-label="Role access options" className="antigravity-perspective mt-10 sm:mt-12">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {ROLE_OPTIONS.map(({ role, title, subtitle, Icon, iconBg, glow }) => (
+            {ROLE_OPTIONS.map(({ role, title, subtitle, Icon, iconClasses }) => (
               <TiltCard key={role} className="ag-role-card h-full">
                 <button
                   type="button"
                   onClick={() => setAuthDialogRole(role)}
-                  className={`spatial-glass group flex h-full w-full cursor-pointer flex-col justify-between rounded-3xl p-6 text-left transition-colors ${glow}`}
+                  className="glass-panel-strong group flex h-full w-full cursor-pointer flex-col justify-between rounded-3xl p-6 text-left transition-colors hover:border-accent-solid"
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${iconBg}`}
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${iconClasses}`}
                     >
                       <Icon className="h-5 w-5" aria-hidden="true" />
                     </div>
                     <ArrowUpRight
-                      className="h-5 w-5 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
+                      className="h-5 w-5 text-text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent-text"
                       aria-hidden="true"
                     />
                   </div>
 
                   <div className="mt-6">
-                    <h3 className="text-lg font-bold tracking-tight text-white">{title}</h3>
-                    <p className="mt-1 text-xs text-slate-400">{subtitle}</p>
+                    <h3 className="text-lg font-bold tracking-tight text-text-primary">{title}</h3>
+                    <p className="mt-1 text-xs text-text-secondary">{subtitle}</p>
                   </div>
                 </button>
               </TiltCard>
@@ -333,40 +327,38 @@ export default function HomePage() {
         {/* UN Sustainable Development Goals (SDG 11) + Quotes */}
         <section
           aria-label="UN Sustainable Development Goals and Quotes"
-          className="ag-scroll-float spatial-glass mt-14 rounded-3xl p-6 sm:p-8"
+          className="ag-scroll-float glass-panel-strong mt-14 rounded-3xl p-6 sm:p-8"
         >
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-            {/* SDG 11 & Core Slogans */}
             <div className="space-y-4 lg:col-span-5">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-warning-border bg-warning-subtle text-warning-text">
                   <Building2 className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-warning-text">
                     UN Sustainable Development Goals
                   </p>
-                  <h3 className="text-lg font-bold text-white">
+                  <h3 className="text-lg font-bold text-text-primary">
                     SDG 11: Sustainable Cities and Communities
                   </h3>
                 </div>
               </div>
 
-              <ul className="space-y-2.5 pt-1 text-sm text-slate-200">
+              <ul className="space-y-2.5 pt-1 text-sm text-text-primary">
                 {SDG_SLOGANS.map((line) => (
-                  <li key={line} className="border-l-2 border-amber-400/60 pl-3 font-medium">
+                  <li key={line} className="border-l-2 border-accent-solid pl-3 font-medium">
                     {line}
                   </li>
                 ))}
               </ul>
             </div>
 
-            {/* Famous Personality Quotes */}
-            <div className="grid grid-cols-1 gap-4 border-t border-white/10 pt-6 lg:col-span-7 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+            <div className="grid grid-cols-1 gap-4 border-t border-separator pt-6 lg:col-span-7 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
               {QUOTES.map((q) => (
                 <blockquote key={q.author} className="space-y-1">
-                  <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">{q.text}</p>
-                  <footer className="text-xs font-semibold text-sky-300">{q.author}</footer>
+                  <p className="text-xs leading-relaxed text-text-secondary sm:text-sm">{q.text}</p>
+                  <footer className="text-xs font-bold text-accent-text">{q.author}</footer>
                 </blockquote>
               ))}
             </div>
@@ -374,8 +366,8 @@ export default function HomePage() {
         </section>
 
         {/* Academic Disclaimer & Copyright */}
-        <footer className="ag-scroll-float mt-14 border-t border-white/10 pt-7">
-          <p className="mx-auto max-w-4xl text-center text-xs leading-relaxed text-slate-400">
+        <footer className="ag-scroll-float mt-14 border-t border-separator pt-7">
+          <p className="mx-auto max-w-4xl text-center text-xs leading-relaxed text-text-muted">
             &quot;This website has been developed solely for academic and demonstration purposes as part of a
             college project. It is an independent platform and is not affiliated with, endorsed by, authorized
             by, or associated with any government agency, organization, or third-party authority. The website
@@ -386,8 +378,7 @@ export default function HomePage() {
             not be considered an official source of information.&quot;
           </p>
 
-          {/* Spacing below disclaimer */}
-          <div className="mt-10 text-center text-xs font-medium tracking-wide text-slate-300">
+          <div className="mt-10 text-center text-xs font-semibold tracking-wide text-text-secondary">
             Owned by Biswajit Majumder. All Rights Reserved © 2026.
           </div>
         </footer>

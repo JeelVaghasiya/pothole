@@ -93,7 +93,7 @@ async function runE2E() {
     await page.waitForSelector('#sos-dialog-title', { timeout: 5000 });
     await page.getByRole('button', { name: /Send Emergency Alert Now/i }).click();
     await page.waitForSelector('text=Shield / EMS Verification Code:', { timeout: 8000 });
-    const pinCode = (await page.locator('dialog span.font-mono.text-amber-300').textContent()).trim();
+    const pinCode = (await page.locator('dialog span.font-mono.text-lg').textContent()).trim();
     assert(/^\d{4}$/.test(pinCode), `Expected 4-digit PIN code, got "${pinCode}"`);
     await page.getByRole('button', { name: /Return to Map/i }).click();
     console.log(`   ✓ Driver Navigation, Satellite view & SOS PIN (${pinCode}) verified`);

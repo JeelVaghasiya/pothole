@@ -9,7 +9,7 @@ export default function App() {
     <BrowserRouter>
       <Suspense
         fallback={
-          <div className="flex min-h-[100dvh] items-center justify-center bg-slate-950 text-sm font-semibold text-slate-200">
+          <div className="flex min-h-[100dvh] items-center justify-center bg-bg-page text-sm font-semibold text-text-secondary">
             Loading RoadKavachIndia...
           </div>
         }

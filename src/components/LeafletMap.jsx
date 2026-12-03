@@ -23,7 +23,7 @@ const TILE_LAYERS = {
 function createPotholeDivIcon(pothole, isPrimaryTarget = false, isSelected = false) {
   const isResolved = pothole.status === 'resolved';
   const meta = SEVERITY_META[pothole.severity] || SEVERITY_META.moderate;
-  const color = isResolved ? '#059669' : meta.badgeHex;
+  const color = isResolved ? '#00763a' : meta.badgeHex;
   const size = isPrimaryTarget || isSelected ? 38 : 30;
   const ring = isPrimaryTarget
     ? `<span style="position:absolute;inset:-8px;border-radius:9999px;border:2px solid ${color};opacity:0.75;" class="gps-pulse-ring"></span>`
@@ -71,8 +71,8 @@ function createUserDivIcon(heading = 0) {
         <span style="position:absolute;inset:2px;border-radius:9999px;background:rgba(37,99,235,0.28);" class="gps-pulse-ring"></span>
         <div style="
           width:26px;height:26px;border-radius:9999px;
-          background:#2563eb;border:3px solid #ffffff;
-          box-shadow:0 4px 14px rgba(37,99,235,0.55);
+          background:#005fa0;border:3px solid #ffffff;
+          box-shadow:0 4px 14px rgba(0,95,160,0.5);
           display:flex;align-items:center;justify-content:center;
           transform:rotate(${rotation}deg);
         ">
@@ -92,7 +92,7 @@ function createDraftDivIcon() {
     iconAnchor: [18, 34],
     html: `
       <div style="display:flex;flex-direction:column;align-items:center;cursor:grab;">
-        <div style="width:28px;height:28px;border-radius:9999px 9999px 9999px 0;transform:rotate(-45deg);background:#2563eb;border:3px solid #ffffff;box-shadow:0 8px 20px rgba(37,99,235,0.45);display:flex;align-items:center;justify-content:center;">
+        <div style="width:28px;height:28px;border-radius:9999px 9999px 9999px 0;transform:rotate(-45deg);background:#005fa0;border:3px solid #ffffff;box-shadow:0 8px 20px rgba(0,95,160,0.42);display:flex;align-items:center;justify-content:center;">
           <div style="width:8px;height:8px;border-radius:9999px;background:#ffffff;transform:rotate(45deg);"></div>
         </div>
       </div>
@@ -107,7 +107,7 @@ function createDestinationDivIcon() {
     iconAnchor: [18, 34],
     html: `
       <div style="display:flex;flex-direction:column;align-items:center;">
-        <div style="width:28px;height:28px;border-radius:9999px 9999px 9999px 0;transform:rotate(-45deg);background:#059669;border:3px solid #ffffff;box-shadow:0 8px 20px rgba(5,150,105,0.45);display:flex;align-items:center;justify-content:center;">
+        <div style="width:28px;height:28px;border-radius:9999px 9999px 9999px 0;transform:rotate(-45deg);background:#00763a;border:3px solid #ffffff;box-shadow:0 8px 20px rgba(0,118,58,0.42);display:flex;align-items:center;justify-content:center;">
           <div style="width:8px;height:8px;border-radius:9999px;background:#ffffff;transform:rotate(45deg);"></div>
         </div>
       </div>
@@ -272,11 +272,11 @@ export default function LeafletMap({
             <span style="font-size:10px;font-weight:700;text-transform:uppercase;padding:2px 6px;border-radius:999px;background:${meta.badgeHex}22;color:${meta.color};">${meta.label}</span>
             <span style="font-size:10px;font-weight:600;color:${statusMeta.color};">${statusMeta.label}</span>
           </div>
-          <div style="font-weight:700;font-size:13px;color:#0f172a;">${pothole.title}</div>
-          <div style="font-size:11px;color:#475569;margin-top:2px;">${pothole.road_name}</div>
-          <div style="margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0;font-size:11px;display:flex;justify-content:space-between;">
+          <div style="font-weight:700;font-size:13px;color:#0f1317;">${pothole.title}</div>
+          <div style="font-size:11px;color:#373d42;margin-top:2px;">${pothole.road_name}</div>
+          <div style="margin-top:6px;padding-top:6px;border-top:1px solid #dde2e7;font-size:11px;display:flex;justify-content:space-between;">
             <span>Max Safe Speed:</span>
-            <strong style="color:#dc2626;">${pothole.recommended_speed_kmh} km/h</strong>
+            <strong style="color:#b90018;">${pothole.recommended_speed_kmh} km/h</strong>
           </div>
           ${distanceSnippet}
         </div>`
@@ -307,10 +307,10 @@ export default function LeafletMap({
     if (show100mRing) {
       L.circle([userLocation.lat, userLocation.lng], {
         radius: 100,
-        color: '#0284c7',
+        color: '#005fa0',
         weight: 1.5,
         dashArray: '4 4',
-        fillColor: '#38bdf8',
+        fillColor: '#0078c7',
         fillOpacity: 0.08,
         interactive: false,
       })
@@ -321,10 +321,10 @@ export default function LeafletMap({
     if (userLocation.accuracy && userLocation.accuracy < 400) {
       L.circle([userLocation.lat, userLocation.lng], {
         radius: Math.max(userLocation.accuracy, 15),
-        color: '#2563eb',
+        color: '#005fa0',
         weight: 1,
-        fillColor: '#3b82f6',
-        fillOpacity: 0.1,
+        fillColor: '#0078c7',
+        fillOpacity: 0.09,
         interactive: false,
       }).addTo(layer);
     }
@@ -345,7 +345,7 @@ export default function LeafletMap({
             [target.latitude, target.longitude],
           ],
           {
-            color: '#f97316',
+            color: '#865600',
             weight: 3,
             dashArray: '8 8',
             opacity: 0.85,
@@ -410,7 +410,7 @@ export default function LeafletMap({
           [destination.lat, destination.lng],
         ],
         {
-          color: '#2563eb',
+          color: '#005fa0',
           weight: 5,
           opacity: 0.85,
         }
@@ -432,8 +432,8 @@ export default function LeafletMap({
         iconAnchor: [18, 18],
         html: `
           <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
-            <span style="position:absolute;inset:-6px;border-radius:9999px;background:rgba(220,38,38,0.38);" class="gps-pulse-ring"></span>
-            <div style="width:28px;height:28px;border-radius:9999px;background:#dc2626;border:2.5px solid #ffffff;color:#ffffff;font-weight:800;font-size:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(220,38,38,0.5);">
+            <span style="position:absolute;inset:-6px;border-radius:9999px;background:rgba(185,0,24,0.34);" class="gps-pulse-ring"></span>
+            <div style="width:28px;height:28px;border-radius:9999px;background:#b90018;border:2.5px solid #ffffff;color:#ffffff;font-weight:800;font-size:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(185,0,24,0.45);">
               SOS
             </div>
           </div>
@@ -443,10 +443,10 @@ export default function LeafletMap({
       L.marker([acc.latitude, acc.longitude], { icon: sosIcon, zIndexOffset: 650 })
         .bindPopup(
           `<div style="font-family:'Fira Sans',sans-serif;min-width:170px;">
-            <div style="font-weight:700;color:#dc2626;font-size:12px;">ACCIDENT SOS ALERT</div>
+            <div style="font-weight:700;color:#b90018;font-size:12px;">ACCIDENT SOS ALERT</div>
             <div style="font-size:12px;margin-top:3px;">Driver: <b>${acc.driver_name}</b></div>
-            <div style="font-size:11px;color:#475569;">Impact: ${acc.impact_g_force}G · Speed: ${acc.speed_before_kmh} km/h</div>
-            <div style="font-size:11px;color:#475569;margin-top:2px;">Contact: ${acc.emergency_contact_name} (${acc.emergency_contact_phone})</div>
+            <div style="font-size:11px;color:#373d42;">Impact: ${acc.impact_g_force}G · Speed: ${acc.speed_before_kmh} km/h</div>
+            <div style="font-size:11px;color:#373d42;margin-top:2px;">Contact: ${acc.emergency_contact_name} (${acc.emergency_contact_phone})</div>
           </div>`
         )
         .addTo(layer);

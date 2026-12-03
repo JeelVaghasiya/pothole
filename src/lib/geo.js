@@ -3,47 +3,47 @@ const EARTH_RADIUS_M = 6371000;
 export const SEVERITY_META = {
   low: {
     label: 'Low',
-    color: '#0284c7',
-    bgClass: 'bg-sky-500/15 text-sky-700 border-sky-500/30',
-    badgeHex: '#0ea5e9',
+    color: '#004c80',
+    bgClass: 'bg-accent-subtle text-accent-text border-accent-border',
+    badgeHex: '#005fa0',
     defaultSpeed: 40,
     rank: 1,
   },
   moderate: {
     label: 'Moderate',
-    color: '#d97706',
-    bgClass: 'bg-amber-500/15 text-amber-800 border-amber-500/35',
-    badgeHex: '#f59e0b',
+    color: '#4f3100',
+    bgClass: 'bg-warning-subtle text-warning-text border-warning-border',
+    badgeHex: '#865600',
     defaultSpeed: 30,
     rank: 2,
   },
   severe: {
     label: 'Severe',
-    color: '#ea580c',
-    bgClass: 'bg-orange-500/15 text-orange-800 border-orange-500/40',
-    badgeHex: '#f97316',
+    color: '#694200',
+    bgClass: 'bg-warning-subtle text-warning-text border-warning-border',
+    badgeHex: '#865600',
     defaultSpeed: 20,
     rank: 3,
   },
   critical: {
     label: 'Critical',
-    color: '#dc2626',
-    bgClass: 'bg-red-500/15 text-red-800 border-red-500/45',
-    badgeHex: '#ef4444',
+    color: '#6f000a',
+    bgClass: 'bg-danger-subtle text-danger-text border-danger-border',
+    badgeHex: '#b90018',
     defaultSpeed: 15,
     rank: 4,
   },
 };
 
 export const STATUS_META = {
-  active: { label: 'Active Hazard', color: '#dc2626', bgClass: 'bg-red-500/15 text-red-700 border-red-500/30' },
-  verified: { label: 'Verified', color: '#ea580c', bgClass: 'bg-orange-500/15 text-orange-700 border-orange-500/30' },
+  active: { label: 'Active Hazard', color: '#b90018', bgClass: 'bg-danger-subtle text-danger-text border-danger-border' },
+  verified: { label: 'Verified', color: '#865600', bgClass: 'bg-warning-subtle text-warning-text border-warning-border' },
   repair_scheduled: {
     label: 'Repair Scheduled',
-    color: '#2563eb',
-    bgClass: 'bg-blue-500/15 text-blue-700 border-blue-500/30',
+    color: '#005fa0',
+    bgClass: 'bg-accent-subtle text-accent-text border-accent-border',
   },
-  resolved: { label: 'Resolved', color: '#059669', bgClass: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30' },
+  resolved: { label: 'Resolved', color: '#00763a', bgClass: 'bg-success-subtle text-success-text border-success-border' },
 };
 
 export function toRadians(deg) {
