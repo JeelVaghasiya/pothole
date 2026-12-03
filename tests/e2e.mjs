@@ -278,9 +278,11 @@ async function runE2E() {
   } finally {
     await browser.close();
     if (supabase) {
-      await supabase.from('accident_events').delete().in('driver_name', ['Aarav Driver', 'Karan Solanki']);
+      await supabase.from('accident_events').delete().in('driver_name', ['Aarav Driver', 'Karan Solanki', 'Preview User']);
       await supabase.from('emergency_contacts').delete().eq('device_id', `user:${testUserEmail}`);
+      await supabase.from('emergency_contacts').delete().ilike('device_id', 'user:preview-%@test.local');
       await supabase.from('user_profiles').delete().eq('email', testUserEmail);
+      await supabase.from('user_profiles').delete().ilike('email', 'preview-%@test.local');
       await supabase.from('potholes').delete().eq('title', 'E2E Citizen Complaint Pothole');
     }
   }

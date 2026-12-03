@@ -262,8 +262,8 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
       </div>
 
       {/* Complaint Statistics KPIs */}
-      <section aria-label="Government complaint statistics" className="antigravity-perspective grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <TiltCard className="gov-kpi-card glass-panel-strong rounded-2xl p-4">
+      <section aria-label="Government complaint statistics" className="antigravity-perspective grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        <TiltCard className="gov-kpi-card glass-panel-strong h-full rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
               Total Complaints
@@ -274,7 +274,7 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
           <p className="mt-1 text-xs text-text-secondary">Citizen reports</p>
         </TiltCard>
 
-        <TiltCard className="gov-kpi-card glass-panel-strong rounded-2xl p-4">
+        <TiltCard className="gov-kpi-card glass-panel-strong h-full rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
               Total Issues Raised
@@ -285,7 +285,7 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
           <p className="mt-1 text-xs text-text-secondary">All sources</p>
         </TiltCard>
 
-        <TiltCard className="gov-kpi-card glass-panel-strong rounded-2xl p-4">
+        <TiltCard className="gov-kpi-card glass-panel-strong h-full rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
               Issues Resolved
@@ -296,7 +296,7 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
           <p className="mt-1 text-xs text-text-secondary">{stats.resolutionRate}% resolved</p>
         </TiltCard>
 
-        <TiltCard className="gov-kpi-card glass-panel-strong rounded-2xl p-4">
+        <TiltCard className="gov-kpi-card glass-panel-strong h-full rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
               Pending Issues

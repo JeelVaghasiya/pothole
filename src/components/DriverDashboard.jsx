@@ -614,7 +614,7 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-1.5 sm:justify-end sm:gap-2">
+            <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
               {!destination && (
                 <button
                   type="button"
@@ -622,9 +622,9 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                     const quickDest = offsetCoordinate(telemetry.location.lat, telemetry.location.lng, 420, 24);
                     setDestination({ ...quickDest, label: 'Quick Route (420m North)' });
                   }}
-                  className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-border-default bg-bg-surface px-2.5 text-[11px] font-semibold text-text-primary hover:bg-bg-sunken sm:h-11 sm:flex-none sm:px-3 sm:text-xs"
+                  className="flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border border-border-default bg-bg-surface px-2 text-[11px] font-semibold whitespace-nowrap text-text-primary hover:bg-bg-sunken sm:h-11 sm:px-3 sm:text-xs"
                 >
-                  <Flag className="h-3.5 w-3.5 text-text-secondary" aria-hidden="true" />
+                  <Flag className="h-3.5 w-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
                   <span>Quick Dest</span>
                 </button>
               )}
@@ -641,32 +641,36 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                   });
                 }}
                 aria-label="Recenter map to GPS"
-                className="flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border border-border-default bg-bg-surface px-2.5 text-[11px] font-semibold text-text-primary hover:bg-bg-sunken sm:h-11 sm:px-3 sm:text-xs"
+                className="flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border border-border-default bg-bg-surface px-2 text-[11px] font-semibold whitespace-nowrap text-text-primary hover:bg-bg-sunken sm:h-11 sm:px-3 sm:text-xs"
               >
                 {telemetry.followUser ? (
-                  <LocateFixed className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
+                  <LocateFixed className="h-3.5 w-3.5 shrink-0 text-accent-text" aria-hidden="true" />
                 ) : (
-                  <Compass className="h-3.5 w-3.5 text-text-secondary" aria-hidden="true" />
+                  <Compass className="h-3.5 w-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
                 )}
-                <span className="hidden xs:inline sm:inline">Recenter</span>
+                <span>Recenter</span>
               </button>
 
               {!telemetry.isSimulating ? (
                 <button
                   type="button"
                   onClick={() => telemetry.startSimulation(potholes, destination)}
-                  className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-accent-solid px-3 text-[11px] font-bold text-text-on-accent shadow-sm hover:bg-accent-solid-hover sm:h-11 sm:flex-none sm:px-3.5 sm:text-xs"
+                  className={`${
+                    destination ? 'col-span-2 sm:col-span-1' : ''
+                  } flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl bg-accent-solid px-2.5 text-[11px] font-bold whitespace-nowrap text-text-on-accent shadow-sm hover:bg-accent-solid-hover sm:h-11 sm:px-3.5 sm:text-xs`}
                 >
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{destination ? 'Start Navigation' : 'Simulate Drive'}</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={telemetry.stopSimulation}
-                  className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-bg-dark px-3 text-[11px] font-bold text-text-inverse sm:h-11 sm:flex-none sm:px-3.5 sm:text-xs"
+                  className={`${
+                    destination ? 'col-span-2 sm:col-span-1' : ''
+                  } flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl bg-bg-dark px-2.5 text-[11px] font-bold whitespace-nowrap text-text-inverse sm:h-11 sm:px-3.5 sm:text-xs`}
                 >
-                  <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Square className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Stop Nav</span>
                 </button>
               )}
@@ -682,9 +686,9 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                     detectionSource: 'simulation',
                   })
                 }
-                className="flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border border-border-default bg-bg-surface px-2.5 text-[11px] font-semibold text-text-primary hover:bg-bg-sunken sm:h-11 sm:px-3 sm:text-xs"
+                className="flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border border-border-default bg-bg-surface px-2.5 text-[11px] font-semibold whitespace-nowrap text-text-primary hover:bg-bg-sunken sm:h-11 sm:px-3 sm:text-xs"
               >
-                <ShieldAlert className="h-3.5 w-3.5 text-text-secondary" aria-hidden="true" />
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
                 <span>Test Crash</span>
               </button>
 
@@ -699,9 +703,9 @@ export default function DriverDashboard({ session, activeSection, onSessionUpdat
                     detectionSource: 'manual_sos',
                   })
                 }
-                className="flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl bg-danger-solid px-3 text-[11px] font-bold text-text-on-danger hover:bg-danger-solid-hover sm:h-11 sm:px-4 sm:text-xs"
+                className="col-span-2 flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl bg-danger-solid px-3 text-[11px] font-bold whitespace-nowrap text-text-on-danger hover:bg-danger-solid-hover sm:col-span-1 sm:h-11 sm:px-4 sm:text-xs"
               >
-                <Siren className="h-3.5 w-3.5" aria-hidden="true" />
+                <Siren className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>SOS</span>
               </button>
             </div>

@@ -199,7 +199,7 @@ export default function EmergencyDashboard({ session, activeSection, pushToast }
         </div>
       </section>
 
-      <section className="antigravity-perspective grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <section className="antigravity-perspective grid grid-cols-3 gap-2.5 sm:gap-4">
         <TiltCard className="ems-kpi glass-panel-strong rounded-2xl p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-text-muted">
             Requested Assistance Cases

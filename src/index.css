@@ -203,26 +203,7 @@ dialog[open] {
   display: block;
 }
 
-/* Popover API progressive enhancement & toast stack */
-[popover]:is(:popover-open, .\:popover-open) {
-  display: block;
-}
-
-@supports not selector(:popover-open) {
-  [popover]:not(.\:popover-open) {
-    display: none;
-  }
-}
-
-.toast-popover {
-  inset: auto;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: 200ms;
-  transition-behavior: allow-discrete;
-}
+/* Custom clean toast & utility classes */
 
 /* Responsive accessible data table */
 .table-wrapper {

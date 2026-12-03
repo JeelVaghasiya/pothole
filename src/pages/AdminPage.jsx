@@ -733,8 +733,8 @@ export default function AdminPage() {
           </div>
         )}
 
-        <section aria-label="Operational metrics" className="antigravity-perspective grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <TiltCard className="ag-kpi glass-panel-strong rounded-2xl p-4">
+        <section aria-label="Operational metrics" className="antigravity-perspective grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <TiltCard className="ag-kpi glass-panel-strong h-full rounded-2xl p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Active Hazards
@@ -745,7 +745,7 @@ export default function AdminPage() {
             <p className="mt-1 text-xs text-text-secondary">{stats.total} total markers</p>
           </TiltCard>
 
-          <TiltCard className="ag-kpi glass-panel-strong rounded-2xl p-4">
+          <TiltCard className="ag-kpi glass-panel-strong h-full rounded-2xl p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Severe / Critical
@@ -756,7 +756,7 @@ export default function AdminPage() {
             <p className="mt-1 text-xs text-text-secondary">Slow-down enforcement zones</p>
           </TiltCard>
 
-          <TiltCard className="ag-kpi glass-panel-strong rounded-2xl p-4">
+          <TiltCard className="ag-kpi glass-panel-strong h-full rounded-2xl p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Active SOS Alerts
@@ -767,7 +767,7 @@ export default function AdminPage() {
             <p className="mt-1 text-xs text-text-secondary">{accidents.length} total incidents</p>
           </TiltCard>
 
-          <TiltCard className="ag-kpi glass-panel-strong rounded-2xl p-4">
+          <TiltCard className="ag-kpi glass-panel-strong h-full rounded-2xl p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Repair Completion

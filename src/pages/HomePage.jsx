@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
   Ambulance,
   Building2,
@@ -30,8 +29,6 @@ import {
   signOutUserSession,
   subscribeToUserProfiles,
 } from '../services/dataService';
-
-gsap.registerPlugin(ScrollTrigger);
 
 const DEFAULT_SECTION_FOR_ROLE = {
   driver: 'radar',
@@ -115,43 +112,11 @@ export default function HomePage() {
 
     const ctx = gsap.context(() => {
       gsap.from('.ag-hero-item', {
-        y: 16,
+        y: 14,
         opacity: 0,
-        duration: 0.48,
-        stagger: 0.08,
+        duration: 0.45,
+        stagger: 0.07,
         ease: 'power3.out',
-      });
-
-      gsap.from('.ag-auth-card', {
-        y: 18,
-        opacity: 0,
-        duration: 0.48,
-        ease: 'power3.out',
-      });
-
-      gsap.utils.toArray('.ag-scroll-float').forEach((el) => {
-        gsap.from(el, {
-          y: 20,
-          opacity: 0,
-          duration: 0.5,
-          ease: 'power3.out',
-          scrollTrigger: {
-            trigger: el,
-            start: 'top 92%',
-            once: true,
-          },
-        });
-      });
-
-      gsap.to('.ag-parallax-orb', {
-        yPercent: -12,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: landingRef.current,
-          start: 'top top',
-          end: 'bottom bottom',
-          scrub: true,
-        },
       });
     }, landingRef);
 
@@ -303,40 +268,54 @@ export default function HomePage() {
       ref={landingRef}
       className="relative min-h-[100dvh] overflow-x-hidden bg-bg-page text-text-primary"
     >
-      {/* Subtle Architectural Depth Layer */}
-      <div
-        aria-hidden="true"
-        className="ag-parallax-orb pointer-events-none fixed -top-44 -left-32 h-[28rem] w-[28rem] rounded-full bg-accent-subtle opacity-90 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="ag-parallax-orb pointer-events-none fixed top-1/3 -right-32 h-[24rem] w-[24rem] rounded-full bg-bg-sunken opacity-90 blur-3xl"
-      />
-
-      {/* Top-Left Brand Lockup */}
-      <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 pt-5 pb-2 sm:px-8 sm:pt-7 sm:pb-4">
-        <div className="flex items-center gap-3">
-          <BrandEmblem className="h-10 w-10 sm:h-11 sm:w-11" />
-          <div>
-            <h1>
-              <BrandWordmark />
-            </h1>
-            <p className="text-xs font-medium text-text-secondary sm:text-sm">
-              “Detects the Danger. Connects the Help.”
-            </p>
+      {/* Unified Responsive Top Header (Dark Obsidian Hero on Mobile, Clean Brand Header on Desktop) */}
+      <div className="relative overflow-hidden rounded-b-[1.75rem] bg-bg-dark px-4 pt-5 pb-12 text-text-inverse lg:mx-auto lg:max-w-6xl lg:overflow-visible lg:rounded-none lg:bg-transparent lg:px-8 lg:pt-7 lg:pb-4 lg:text-text-primary">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-12 lg:hidden"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, var(--color-accent-on-dark) 1px, transparent 1px), linear-gradient(to bottom, var(--color-accent-on-dark) 1px, transparent 1px)',
+            backgroundSize: '26px 26px',
+          }}
+        />
+        <header className="relative z-10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <BrandEmblem className="h-10 w-10 lg:h-11 lg:w-11" />
+            <div>
+              <h1>
+                <BrandWordmark heroResponsive={true} />
+              </h1>
+              <p className="text-xs font-medium text-text-inverse-muted lg:text-sm lg:text-text-secondary">
+                “Detects the Danger. Connects the Help.”
+              </p>
+            </div>
           </div>
+
+          <span className="hidden items-center gap-1.5 rounded-full border border-accent-border bg-accent-subtle px-3 py-1 text-xs font-bold text-accent-text lg:inline-flex">
+            <Radar className="h-3.5 w-3.5" aria-hidden="true" />
+            UN SDG 11 Road Safety
+          </span>
+        </header>
+
+        <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2 text-[11px] font-semibold lg:hidden">
+          <span className="inline-flex items-center gap-1 rounded-full border border-border-dark bg-bg-dark-sunken/80 px-2.5 py-1 text-accent-on-dark">
+            <Radar className="h-3 w-3" aria-hidden="true" />
+            100m Radar
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-border-dark bg-bg-dark-sunken/80 px-2.5 py-1 text-text-inverse-muted">
+            Road Complaints
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-border-dark bg-bg-dark-sunken/80 px-2.5 py-1 text-danger-border">
+            4-Pin Crash SOS
+          </span>
         </div>
+      </div>
 
-        <span className="hidden items-center gap-1.5 rounded-full border border-accent-border bg-accent-subtle px-3 py-1 text-xs font-bold text-accent-text sm:inline-flex">
-          <Radar className="h-3.5 w-3.5" aria-hidden="true" />
-          UN SDG 11
-        </span>
-      </header>
-
-      <main className="relative z-10 mx-auto max-w-6xl px-4 pt-3 pb-10 sm:px-8 sm:pt-6 sm:pb-14">
-        {/* Desktop 2-Column Split | Mobile goes straight to Sign In */}
+      <main className="relative z-10 mx-auto max-w-6xl px-4 pb-10 sm:px-8 lg:pt-6 lg:pb-14">
+        {/* Main Layout: Mobile Auth Card overlaps hero cleanly; Desktop 2-Column */}
         <section className="antigravity-perspective grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
-          {/* Desktop Feature Showcase (hidden on small mobile so Sign In fits above the fold) */}
+          {/* Desktop Feature Showcase */}
           <div className="hidden space-y-6 lg:col-span-6 lg:block lg:pt-2">
             <div className="ag-hero-item space-y-3">
               <h2 className="text-4xl font-extrabold tracking-tight text-text-primary xl:text-5xl xl:leading-[1.08]">
@@ -400,7 +379,7 @@ export default function HomePage() {
               {PILLARS.map(({ label, detail, Icon }) => (
                 <div
                   key={label}
-                  className="glass-panel rounded-2xl border border-border-subtle p-3 text-left"
+                  className="rounded-2xl border border-border-subtle bg-bg-surface p-3 text-left shadow-sm"
                 >
                   <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-accent-border bg-accent-subtle text-accent-text">
                     <Icon className="h-4 w-4" aria-hidden="true" />
@@ -412,293 +391,291 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Primary Account Card (First screen focus on mobile) */}
-          <div className="lg:col-span-6">
-            <TiltCard maxTilt={3} className="ag-auth-card">
-              <div className="glass-panel-strong rounded-3xl p-4 shadow-xl sm:p-7">
-                <div
-                  role="tablist"
-                  aria-label="Account mode"
-                  className="grid grid-cols-2 gap-1.5 rounded-2xl border border-border-default bg-bg-sunken p-1"
+          {/* Crisp Account Card (-mt-7 on mobile overlaps dark hero header cleanly) */}
+          <div className="-mt-7 lg:col-span-6 lg:mt-0">
+            <div className="rounded-3xl border border-border-subtle bg-bg-surface p-4 shadow-lg sm:p-7">
+              <div
+                role="tablist"
+                aria-label="Account mode"
+                className="grid grid-cols-2 gap-1 rounded-2xl border border-border-subtle bg-bg-sunken p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === 'signin'}
+                  onClick={() => switchMode('signin')}
+                  className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
+                    authMode === 'signin'
+                      ? 'bg-bg-surface text-accent-text shadow-sm'
+                      : 'text-text-secondary hover:text-text-primary'
+                  }`}
                 >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={authMode === 'signin'}
-                    onClick={() => switchMode('signin')}
-                    className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
-                      authMode === 'signin'
-                        ? 'bg-bg-surface text-accent-text shadow-sm'
-                        : 'text-text-secondary hover:text-text-primary'
-                    }`}
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === 'signup'}
+                  onClick={() => switchMode('signup')}
+                  className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
+                    authMode === 'signup'
+                      ? 'bg-bg-surface text-accent-text shadow-sm'
+                      : 'text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  <UserPlus className="h-4 w-4" aria-hidden="true" />
+                  Create Account
+                </button>
+              </div>
+
+              <form onSubmit={handleAuthSubmit} className="mt-4 space-y-3 sm:mt-5 sm:space-y-3.5">
+                {authMode === 'signup' && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="auth-fullname"
+                        className="mb-1 block text-xs font-semibold text-text-secondary"
+                      >
+                        Full Name <span className="text-danger-text">*</span>
+                      </label>
+                      <input
+                        id="auth-fullname"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Your full name"
+                        className="min-h-11 w-full rounded-xl border border-border-default bg-bg-page px-3.5 text-base text-text-primary focus:border-accent-solid focus:bg-bg-surface focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="auth-phone"
+                        className="mb-1 block text-xs font-semibold text-text-secondary"
+                      >
+                        Mobile Number <span className="text-danger-text">*</span>
+                      </label>
+                      <input
+                        id="auth-phone"
+                        type="tel"
+                        required
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+91 mobile number"
+                        className="min-h-11 w-full rounded-xl border border-border-default bg-bg-page px-3.5 text-base text-text-primary focus:border-accent-solid focus:bg-bg-surface focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="auth-email"
+                    className="mb-1 block text-xs font-semibold text-text-secondary"
                   >
-                    <LogIn className="h-4 w-4" aria-hidden="true" />
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={authMode === 'signup'}
-                    onClick={() => switchMode('signup')}
-                    className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
-                      authMode === 'signup'
-                        ? 'bg-bg-surface text-accent-text shadow-sm'
-                        : 'text-text-secondary hover:text-text-primary'
-                    }`}
-                  >
-                    <UserPlus className="h-4 w-4" aria-hidden="true" />
-                    Create Account
-                  </button>
+                    Email Address <span className="text-danger-text">*</span>
+                  </label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="min-h-11 w-full rounded-xl border border-border-default bg-bg-page px-3.5 text-base text-text-primary focus:border-accent-solid focus:bg-bg-surface focus:outline-none"
+                  />
                 </div>
 
-                <form onSubmit={handleAuthSubmit} className="mt-4 space-y-3 sm:mt-5 sm:space-y-3.5">
-                  {authMode === 'signup' && (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor="auth-fullname"
-                          className="mb-1 block text-xs font-semibold text-text-secondary"
-                        >
-                          Full Name <span className="text-danger-text">*</span>
-                        </label>
-                        <input
-                          id="auth-fullname"
-                          type="text"
-                          required
-                          autoComplete="name"
-                          value={fullName}
-                          onChange={(e) => setFullName(e.target.value)}
-                          placeholder="Your full name"
-                          className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="auth-phone"
-                          className="mb-1 block text-xs font-semibold text-text-secondary"
-                        >
-                          Mobile Number <span className="text-danger-text">*</span>
-                        </label>
-                        <input
-                          id="auth-phone"
-                          type="tel"
-                          required
-                          autoComplete="tel"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="+91 mobile number"
-                          className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div>
-                    <label
-                      htmlFor="auth-email"
-                      className="mb-1 block text-xs font-semibold text-text-secondary"
-                    >
-                      Email Address <span className="text-danger-text">*</span>
-                    </label>
-                    <input
-                      id="auth-email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@example.com"
-                      className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="auth-password"
-                      className="mb-1 block text-xs font-semibold text-text-secondary"
-                    >
-                      Password <span className="text-danger-text">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="auth-password"
-                        type={showPassword ? 'text' : 'password'}
-                        required
-                        minLength={authMode === 'signup' ? 6 : 1}
-                        autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder={
-                          authMode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'
-                        }
-                        className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface py-2 pr-11 pl-3.5 text-base text-text-primary"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-text-muted hover:text-text-primary"
-                      >
-                        {showPassword ? (
-                          <EyeOff className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <Eye className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {authMode === 'signup' && (
-                    <>
-                      <div className="space-y-2.5 rounded-2xl border border-danger-border bg-danger-subtle p-3">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-danger-text">
-                          <Siren className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Emergency SOS Contact</span>
-                        </div>
-                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                          <div>
-                            <label
-                              htmlFor="auth-sos-name"
-                              className="mb-1 block text-xs font-semibold text-text-primary"
-                            >
-                              Contact Name <span className="text-danger-text">*</span>
-                            </label>
-                            <input
-                              id="auth-sos-name"
-                              type="text"
-                              required
-                              value={sosContactName}
-                              onChange={(e) => setSosContactName(e.target.value)}
-                              placeholder="Guardian or family"
-                              className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-base text-text-primary"
-                            />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="auth-sos-phone"
-                              className="mb-1 block text-xs font-semibold text-text-primary"
-                            >
-                              SOS Phone <span className="text-danger-text">*</span>
-                            </label>
-                            <input
-                              id="auth-sos-phone"
-                              type="tel"
-                              required
-                              value={sosContactPhone}
-                              onChange={(e) => setSosContactPhone(e.target.value)}
-                              placeholder="+91 SOS number"
-                              className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-base text-text-primary"
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      <details className="rounded-xl border border-border-subtle bg-bg-sunken/70 px-3 py-2 text-xs">
-                        <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-text-secondary">
-                          <span>Optional vehicle &amp; relation details</span>
-                          <ChevronDown className="h-4 w-4 text-text-muted" aria-hidden="true" />
-                        </summary>
-                        <div className="mt-2.5 grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-3">
-                          <div>
-                            <label
-                              htmlFor="auth-sos-relation"
-                              className="mb-1 block text-[11px] font-semibold text-text-secondary"
-                            >
-                              SOS Relation
-                            </label>
-                            <input
-                              id="auth-sos-relation"
-                              type="text"
-                              value={sosRelation}
-                              onChange={(e) => setSosRelation(e.target.value)}
-                              placeholder="Family"
-                              className="min-h-10 w-full rounded-xl border border-border-default bg-bg-surface px-2.5 text-sm text-text-primary"
-                            />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="auth-vehicle"
-                              className="mb-1 block text-[11px] font-semibold text-text-secondary"
-                            >
-                              Vehicle No.
-                            </label>
-                            <input
-                              id="auth-vehicle"
-                              type="text"
-                              value={vehicleInfo}
-                              onChange={(e) => setVehicleInfo(e.target.value)}
-                              placeholder="Optional"
-                              className="min-h-10 w-full rounded-xl border border-border-default bg-bg-surface px-2.5 text-sm text-text-primary"
-                            />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="auth-blood"
-                              className="mb-1 block text-[11px] font-semibold text-text-secondary"
-                            >
-                              Blood Group
-                            </label>
-                            <input
-                              id="auth-blood"
-                              type="text"
-                              value={bloodGroup}
-                              onChange={(e) => setBloodGroup(e.target.value)}
-                              placeholder="e.g., B+"
-                              className="min-h-10 w-full rounded-xl border border-border-default bg-bg-surface px-2.5 text-sm text-text-primary"
-                            />
-                          </div>
-                        </div>
-                      </details>
-                    </>
-                  )}
-
-                  {authError && (
-                    <p
-                      role="alert"
-                      className="rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-xs font-medium text-danger-text"
-                    >
-                      {authError}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={authSubmitting}
-                    className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent transition-colors hover:bg-accent-solid-hover disabled:opacity-60"
+                <div>
+                  <label
+                    htmlFor="auth-password"
+                    className="mb-1 block text-xs font-semibold text-text-secondary"
                   >
-                    {authMode === 'signup' ? (
-                      <UserPlus className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <LogIn className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    {authSubmitting
-                      ? 'Please wait...'
-                      : authMode === 'signup'
-                      ? 'Create Account'
-                      : 'Sign In'}
-                  </button>
+                    Password <span className="text-danger-text">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={authMode === 'signup' ? 6 : 1}
+                      autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={
+                        authMode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'
+                      }
+                      className="min-h-11 w-full rounded-xl border border-border-default bg-bg-page py-2 pr-11 pl-3.5 text-base text-text-primary focus:border-accent-solid focus:bg-bg-surface focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-text-muted hover:text-text-primary"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
 
-                  <p className="text-center text-[11px] text-text-muted">
-                    {authMode === 'signup'
-                      ? 'Starts as Driver. Admin manages Authority & Emergency access.'
-                      : 'Sign in for Driver, Authority, Emergency, or Admin access.'}
+                {authMode === 'signup' && (
+                  <>
+                    <div className="space-y-2.5 rounded-2xl border border-danger-border bg-danger-subtle p-3">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-danger-text">
+                        <Siren className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Emergency SOS Contact</span>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="auth-sos-name"
+                            className="mb-1 block text-xs font-semibold text-text-primary"
+                          >
+                            Contact Name <span className="text-danger-text">*</span>
+                          </label>
+                          <input
+                            id="auth-sos-name"
+                            type="text"
+                            required
+                            value={sosContactName}
+                            onChange={(e) => setSosContactName(e.target.value)}
+                            placeholder="Guardian or family"
+                            className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-base text-text-primary"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="auth-sos-phone"
+                            className="mb-1 block text-xs font-semibold text-text-primary"
+                          >
+                            SOS Phone <span className="text-danger-text">*</span>
+                          </label>
+                          <input
+                            id="auth-sos-phone"
+                            type="tel"
+                            required
+                            value={sosContactPhone}
+                            onChange={(e) => setSosContactPhone(e.target.value)}
+                            placeholder="+91 SOS number"
+                            className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3 text-base text-text-primary"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <details className="rounded-xl border border-border-subtle bg-bg-sunken/70 px-3 py-2 text-xs">
+                      <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-text-secondary">
+                        <span>Optional vehicle &amp; relation details</span>
+                        <ChevronDown className="h-4 w-4 text-text-muted" aria-hidden="true" />
+                      </summary>
+                      <div className="mt-2.5 grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-3">
+                        <div>
+                          <label
+                            htmlFor="auth-sos-relation"
+                            className="mb-1 block text-[11px] font-semibold text-text-secondary"
+                          >
+                            SOS Relation
+                          </label>
+                          <input
+                            id="auth-sos-relation"
+                            type="text"
+                            value={sosRelation}
+                            onChange={(e) => setSosRelation(e.target.value)}
+                            placeholder="Family"
+                            className="min-h-10 w-full rounded-xl border border-border-default bg-bg-surface px-2.5 text-sm text-text-primary"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="auth-vehicle"
+                            className="mb-1 block text-[11px] font-semibold text-text-secondary"
+                          >
+                            Vehicle No.
+                          </label>
+                          <input
+                            id="auth-vehicle"
+                            type="text"
+                            value={vehicleInfo}
+                            onChange={(e) => setVehicleInfo(e.target.value)}
+                            placeholder="Optional"
+                            className="min-h-10 w-full rounded-xl border border-border-default bg-bg-surface px-2.5 text-sm text-text-primary"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="auth-blood"
+                            className="mb-1 block text-[11px] font-semibold text-text-secondary"
+                          >
+                            Blood Group
+                          </label>
+                          <input
+                            id="auth-blood"
+                            type="text"
+                            value={bloodGroup}
+                            onChange={(e) => setBloodGroup(e.target.value)}
+                            placeholder="e.g., B+"
+                            className="min-h-10 w-full rounded-xl border border-border-default bg-bg-surface px-2.5 text-sm text-text-primary"
+                          />
+                        </div>
+                      </div>
+                    </details>
+                  </>
+                )}
+
+                {authError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-xs font-medium text-danger-text"
+                  >
+                    {authError}
                   </p>
-                </form>
-              </div>
-            </TiltCard>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={authSubmitting}
+                  className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent transition-colors hover:bg-accent-solid-hover disabled:opacity-60"
+                >
+                  {authMode === 'signup' ? (
+                    <UserPlus className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <LogIn className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {authSubmitting
+                    ? 'Please wait...'
+                    : authMode === 'signup'
+                    ? 'Create Account'
+                    : 'Sign In'}
+                </button>
+
+                <p className="text-center text-[11px] text-text-muted">
+                  {authMode === 'signup'
+                    ? 'New accounts open in Driver mode. Admin assigns Authority or Emergency roles.'
+                    : 'Sign in for Driver, Authority, Emergency, or Admin access.'}
+                </p>
+              </form>
+            </div>
           </div>
         </section>
 
-        {/* Compact SDG 11 + Leadership Quotes */}
+        {/* Clean Editorial SDG 11 + Quotes (Always visible, no heavy box clutter on mobile) */}
         <section
           aria-label="UN Sustainable Development Goals and Quotes"
-          className="ag-scroll-float glass-panel-strong mt-8 rounded-3xl p-4 sm:mt-14 sm:p-7"
+          className="mt-8 border-t border-separator pt-6 sm:mt-14 sm:rounded-3xl sm:border sm:border-border-subtle sm:bg-bg-surface sm:p-7 sm:shadow-sm"
         >
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-8">
             <div className="space-y-3 lg:col-span-5">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-warning-border bg-warning-subtle text-warning-text">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-warning-border bg-warning-subtle text-warning-text">
                   <Building2 className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <div>
@@ -711,7 +688,7 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <ul className="space-y-1.5 text-xs text-text-primary sm:space-y-2 sm:text-sm">
+              <ul className="space-y-1.5 text-xs text-text-primary sm:text-sm">
                 {SDG_SLOGANS.map((line) => (
                   <li key={line} className="border-l-2 border-accent-solid pl-2.5 font-medium">
                     {line}
@@ -734,7 +711,7 @@ export default function HomePage() {
         </section>
 
         {/* Academic Disclaimer & Copyright */}
-        <footer className="ag-scroll-float mt-8 border-t border-separator pt-5 sm:mt-12 sm:pt-7">
+        <footer className="mt-7 border-t border-separator pt-5 sm:mt-10 sm:pt-7">
           <p className="mx-auto max-w-4xl text-center text-[11px] leading-relaxed text-text-muted sm:text-xs">
             &quot;This website has been developed solely for academic and demonstration purposes as part of a
             college project. It is an independent platform and is not affiliated with, endorsed by, authorized
