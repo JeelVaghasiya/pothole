@@ -1,10 +1,43 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { createClient } from '@supabase/supabase-js';
 
 const BASE_URL = process.env.E2E_URL || 'http://localhost:5190';
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
+function loadEnv() {
+  const envPath = path.resolve('.env');
+  const vars = { ...process.env };
+  if (fs.existsSync(envPath)) {
+    for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const val = trimmed.slice(eq + 1).trim();
+      if (!(key in vars)) vars[key] = val;
+    }
+  }
+  return vars;
+}
+
 async function runE2E() {
+  const env = loadEnv();
+  const adminEmail = env.VITE_ADMIN_EMAIL || 'admin@roadkavach.in';
+  const adminPassword = env.VITE_ADMIN_PASSWORD || 'RoadKavachAdmin@2026';
+  const supabase =
+    env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
+      ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
+      : null;
+
+  const testTs = Date.now();
+  const testUserEmail = `e2e-user-${testTs}@test.local`;
+  const testUserPass = 'Pass@1234';
+  let capturedPin = null;
+
   const browser = await chromium.launch({
     executablePath: CHROME_PATH,
     headless: true,
@@ -33,33 +66,36 @@ async function runE2E() {
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    console.log('1. Testing RoadKavachIndia Homepage (/)...');
+    console.log('1. Testing RoadKavachIndia Unified Homepage (/)...');
     await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('text=RoadKavachIndia', { timeout: 10000 });
 
     const bodyText = await page.locator('body').textContent();
     assert(bodyText.includes('Detects the Danger. Connects the Help.'), 'Missing top-left tagline');
-    assert(bodyText.includes('A. Sign Up as a Driver'), 'Missing Driver sign-up card');
-    assert(bodyText.includes('B. Sign Up as a Government Admin'), 'Missing Gov Admin sign-up card');
-    assert(bodyText.includes('C. Sign Up Emergency Services'), 'Missing Emergency Services sign-up card');
+    assert(!bodyText.includes('A. Sign Up as a Driver'), 'Old 3-card Driver option still visible');
+    assert(!bodyText.includes('B. Sign Up as a Government Admin'), 'Old 3-card Admin option still visible');
+    assert(!bodyText.includes('C. Sign Up Emergency Services'), 'Old 3-card Emergency option still visible');
     assert(bodyText.includes('SDG 11: Sustainable Cities and Communities'), 'Missing SDG 11 section');
     assert(bodyText.includes('Every pothole reported is an accident prevented.'), 'Missing PDF slogan');
     assert(bodyText.includes('Owned by Biswajit Majumder. All Rights Reserved © 2026.'), 'Missing footer ownership');
-    console.log('   ✓ Homepage tagline, 3 role options, SDG 11, quotes, disclaimer & footer verified');
+    console.log('   ✓ Homepage single login UI, tagline, SDG 11, disclaimer & footer verified');
 
-    // Mobile homepage check
-    await page.setViewportSize({ width: 390, height: 844 });
+    // Mobile portrait check on Homepage
+    await page.setViewportSize({ width: 375, height: 667 });
     await page.waitForTimeout(250);
     const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    assert.equal(homeOverflow, false, 'Homepage overflows horizontally on mobile');
+    assert.equal(homeOverflow, false, 'Homepage overflows horizontally on 375x667 portrait');
     await page.setViewportSize({ width: 1280, height: 840 });
 
-    console.log('2. Testing Role A: Driver Sign-In, Navigation, 100m Radar, SOS, Profile, Report & Shield...');
-    await page.getByRole('button', { name: /A\. Sign Up as a Driver/i }).click();
-    await page.waitForSelector('dialog[open]', { timeout: 5000 });
-    await page.getByRole('button', { name: /Quick Demo Access/i }).click();
+    console.log('2. Creating regular user account -> automatic Driver Dashboard...');
+    await page.getByRole('tab', { name: /Create Account/i }).click();
+    await page.fill('#auth-fullname', 'Aarav Driver');
+    await page.fill('#auth-email', testUserEmail);
+    await page.fill('#auth-password', testUserPass);
+    await page.fill('#auth-phone', '+91 9811112222');
+    await page.locator('form button[type="submit"]').click();
 
-    await page.waitForSelector('text=Within 100m Range', { timeout: 10000 });
+    await page.waitForSelector('text=Within 100m Range', { timeout: 12000 });
     await page.waitForSelector('text=Surrounding Area', { timeout: 5000 });
     await page.waitForSelector('.leaflet-container', { timeout: 8000 });
 
@@ -93,10 +129,10 @@ async function runE2E() {
     await page.waitForSelector('#sos-dialog-title', { timeout: 5000 });
     await page.getByRole('button', { name: /Send Emergency Alert Now/i }).click();
     await page.waitForSelector('text=Shield / EMS Verification Code:', { timeout: 8000 });
-    const pinCode = (await page.locator('dialog span.font-mono.text-lg').textContent()).trim();
-    assert(/^\d{4}$/.test(pinCode), `Expected 4-digit PIN code, got "${pinCode}"`);
+    capturedPin = (await page.locator('dialog span.font-mono.text-lg').textContent()).trim();
+    assert(/^\d{4}$/.test(capturedPin), `Expected 4-digit PIN code, got "${capturedPin}"`);
     await page.getByRole('button', { name: /Return to Map/i }).click();
-    console.log(`   ✓ Driver Navigation, Satellite view & SOS PIN (${pinCode}) verified`);
+    console.log(`   ✓ Driver Navigation, Satellite view & SOS PIN (${capturedPin}) verified`);
 
     // Hamburger Menu -> Profile
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
@@ -120,20 +156,25 @@ async function runE2E() {
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
     await page.locator('aside').getByRole('button', { name: /^Shield$/i }).click();
     await page.waitForSelector('text=Shield Emergency Location Sharing', { timeout: 5000 });
-    await page.fill('#sh-code', pinCode);
+    await page.fill('#sh-code', capturedPin);
     await page.getByRole('button', { name: /Verify Code & Share Location with Emergency Services/i }).click();
     await page.waitForSelector('text=Location Shared with Nearby Emergency Services!', { timeout: 8000 });
     console.log('   ✓ Driver Profile, Report Potholes & Shield verification verified');
 
-    // Sign out
+    // Sign out back to unified login (verifies form resets cleanly to Sign In tab)
     await page.getByRole('button', { name: /Sign Out/i }).first().click();
-    await page.waitForSelector('text=A. Sign Up as a Driver', { timeout: 5000 });
+    await page.waitForSelector('#auth-email', { timeout: 5000 });
+    const signInSelected = await page
+      .getByRole('tab', { name: /^Sign In$/i })
+      .getAttribute('aria-selected');
+    assert.equal(signInSelected, 'true', 'Sign Out should reset form to Sign In tab');
 
-    console.log('3. Testing Role B: Government Admin Dashboard...');
-    await page.getByRole('button', { name: /B\. Sign Up as a Government Admin/i }).click();
-    await page.waitForSelector('dialog[open]', { timeout: 5000 });
-    await page.getByRole('button', { name: /Quick Demo Access/i }).click();
-    await page.waitForSelector('text=Government Road Authority Dashboard', { timeout: 8000 });
+    console.log('3. Testing Single Admin Login & Role Conversion...');
+    await page.fill('#auth-email', adminEmail);
+    await page.fill('#auth-password', adminPassword);
+    await page.locator('form button[type="submit"]').click();
+
+    await page.waitForSelector('text=Government Road Authority Dashboard', { timeout: 10000 });
     await page.locator('text=E2E Citizen Complaint Pothole').first().waitFor({ timeout: 8000 });
     const govText = await page.locator('main').textContent();
     assert(govText.includes('Total Complaints'), 'Missing Total Complaints stat');
@@ -141,7 +182,7 @@ async function runE2E() {
     assert(govText.includes('Issues Resolved'), 'Missing Issues Resolved stat');
     assert(govText.includes('Pending Issues'), 'Missing Pending Issues stat');
 
-    // Clean up any E2E test potholes via Gov Admin delete confirmation modal
+    // Delete E2E test pothole via Gov Admin confirmation modal
     const delButtons = page.getByRole('button', { name: /Delete E2E Citizen Complaint Pothole/i });
     while ((await delButtons.count()) > 0) {
       const beforeCount = await delButtons.count();
@@ -155,30 +196,62 @@ async function runE2E() {
         { timeout: 10000 }
       );
     }
-    console.log('   ✓ Government Admin complaint statistics, citizen complaint & delete verified');
+
+    // Open User Roles via Hamburger Menu and convert testUserEmail from driver -> emergency_services
+    await page.getByRole('button', { name: /Open navigation menu/i }).click();
+    await page.waitForSelector('aside[aria-label="Hamburger menu"]', { timeout: 5000 });
+    await page.locator('aside').getByRole('button', { name: /User Roles/i }).click();
+    await page.waitForSelector('text=User Accounts & Role Assignment', { timeout: 8000 });
+
+    const userRow = page.locator(`[data-user-email="${testUserEmail}"]`);
+    await userRow.waitFor({ timeout: 10000 });
+    await userRow.locator('select').selectOption('emergency_services');
+    await userRow.locator('input[placeholder*="Dispatch station"]').fill('Ahmedabad EMS Dispatch');
+    await userRow.getByRole('button', { name: /Save Role/i }).click();
+    await page.waitForSelector('text=User Role Updated', { timeout: 10000 });
+
+    // Mobile portrait check on Admin User Roles
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.waitForTimeout(250);
+    const adminOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(adminOverflow, false, 'Admin User Roles overflows horizontally on 375x667 portrait');
+    await page.setViewportSize({ width: 1280, height: 840 });
+
+    console.log('   ✓ Admin login, complaint cleanup & Driver -> Emergency Services conversion verified');
 
     await page.getByRole('button', { name: /Sign Out/i }).first().click();
-    await page.waitForSelector('text=C. Sign Up Emergency Services', { timeout: 5000 });
+    await page.waitForSelector('#auth-email', { timeout: 5000 });
 
-    console.log('4. Testing Role C: Emergency Services Unique PIN Dispatch...');
-    await page.getByRole('button', { name: /C\. Sign Up Emergency Services/i }).click();
-    await page.waitForSelector('dialog[open]', { timeout: 5000 });
-    await page.getByRole('button', { name: /Quick Demo Access/i }).click();
-    await page.waitForSelector('text=Emergency Services Dispatch Center', { timeout: 8000 });
+    console.log('4. Testing Converted User Sign-In -> Emergency Services Dispatch...');
+    await page.fill('#auth-email', testUserEmail);
+    await page.fill('#auth-password', testUserPass);
+    await page.locator('form button[type="submit"]').click();
+
+    await page.waitForSelector('text=Emergency Services Dispatch Center', { timeout: 10000 });
     await page.waitForSelector('text=SHIELD VERIFIED', { timeout: 8000 });
 
     const pinInput = page.locator('input[placeholder="4-digit PIN"]').first();
-    await pinInput.fill(pinCode);
+    await pinInput.fill(capturedPin);
     await page.getByRole('button', { name: /Verify & Dispatch/i }).first().click();
     await page.waitForSelector('text=PIN Verified, Unit Dispatched', { timeout: 8000 });
-    console.log('   ✓ Emergency Services Uber/Ola-style PIN verification & dispatch verified');
 
-    // Mobile portrait overflow check on Emergency Services & Gov Admin
     await page.setViewportSize({ width: 375, height: 667 });
     await page.waitForTimeout(250);
     const emsOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert.equal(emsOverflow, false, 'Emergency Services overflows horizontally on 375x667 portrait');
-    console.log('   ✓ Mobile portrait (375x667) layout verified with zero horizontal overflow');
+    console.log('   ✓ Converted user opened Emergency Services & dispatched verified SOS on 375x667 portrait');
+
+    // Quick verify /admin route renders and accepts Admin email/password
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('text=RoadKavachIndia Gov Ops Console', { timeout: 8000 });
+    await page.fill('#adm-email', adminEmail);
+    await page.fill('#adm-pwd', adminPassword);
+    await page.getByRole('button', { name: /Unlock Command Center/i }).click();
+    await page.waitForSelector('text=RoadKavachIndia Command Center', { timeout: 8000 });
+    await page.getByRole('button', { name: /User Roles/i }).click();
+    await page.waitForSelector('text=User Accounts & Role Assignment', { timeout: 5000 });
+    console.log('   ✓ Direct /admin console unlock & User Roles tab verified');
 
     assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join(' | ')}`);
     assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join(' | ')}`);
@@ -186,6 +259,11 @@ async function runE2E() {
     console.log('\nALL ROADKAVACHINDIA E2E TESTS PASSED WITH 0 CONSOLE/PAGE ERRORS!');
   } finally {
     await browser.close();
+    if (supabase) {
+      await supabase.from('accident_events').delete().eq('driver_email', testUserEmail);
+      await supabase.from('user_profiles').delete().eq('email', testUserEmail);
+      await supabase.from('potholes').delete().eq('title', 'E2E Citizen Complaint Pothole');
+    }
   }
 }
 

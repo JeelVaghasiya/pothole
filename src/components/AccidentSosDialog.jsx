@@ -139,19 +139,19 @@ export default function AccidentSosDialog({
 
         <div className="space-y-4 p-6">
           <div className="grid grid-cols-3 gap-2.5 text-center">
-            <div className="rounded-2xl border border-neutral-800 bg-bg-dark p-3">
+            <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark p-3">
               <p className="text-[11px] font-medium text-text-inverse-muted">Impact Force</p>
               <p className="font-mono mt-0.5 text-lg font-bold text-danger-border">
                 {accidentContext?.impactGForce ?? 0}G
               </p>
             </div>
-            <div className="rounded-2xl border border-neutral-800 bg-bg-dark p-3">
+            <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark p-3">
               <p className="text-[11px] font-medium text-text-inverse-muted">Pre-Impact</p>
               <p className="font-mono mt-0.5 text-lg font-bold text-warning-border">
                 {accidentContext?.speedBeforeKmh ?? 0} <span className="text-xs">km/h</span>
               </p>
             </div>
-            <div className="rounded-2xl border border-neutral-800 bg-bg-dark p-3">
+            <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark p-3">
               <p className="text-[11px] font-medium text-text-inverse-muted">Trigger</p>
               <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-text-inverse">
                 {accidentContext?.detectionSource?.replace('_', ' ') || 'Sensor'}
@@ -159,7 +159,7 @@ export default function AccidentSosDialog({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-neutral-800 bg-bg-dark p-4">
+          <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-text-inverse-muted">
@@ -175,7 +175,7 @@ export default function AccidentSosDialog({
               </div>
               <Activity className="h-5 w-5 text-danger-border" aria-hidden="true" />
             </div>
-            <div className="mt-3 flex items-center gap-2 border-t border-neutral-800 pt-2.5 text-xs text-text-inverse-muted">
+            <div className="mt-3 flex items-center gap-2 border-t border-border-dark-subtle pt-2.5 text-xs text-text-inverse-muted">
               <MapPin className="h-4 w-4 shrink-0 text-danger-border" aria-hidden="true" />
               <span className="font-mono truncate">
                 {lat}, {lng}
@@ -255,7 +255,7 @@ export default function AccidentSosDialog({
                 <button
                   type="button"
                   onClick={handleCopySos}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-neutral-700 bg-bg-dark px-4 py-2 text-xs font-semibold text-text-inverse transition-colors hover:bg-neutral-800"
+                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-border-dark bg-bg-dark px-4 py-2 text-xs font-semibold text-text-inverse transition-colors hover:bg-bg-dark-raised"
                 >
                   {copied ? <Check className="h-4 w-4 text-success-border" /> : <Copy className="h-4 w-4" />}
                   {copied ? 'SOS Coordinates Copied' : 'Copy SOS Details'}

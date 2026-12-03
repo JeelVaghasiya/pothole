@@ -14,6 +14,7 @@ import {
   Siren,
   LogOut,
   ShieldCheck,
+  Users,
 } from 'lucide-react';
 
 const MENU_BY_ROLE = {
@@ -27,6 +28,7 @@ const MENU_BY_ROLE = {
     { id: 'overview', label: 'Complaint Statistics', Icon: BarChart3 },
     { id: 'studio', label: 'Map & Add Pothole', Icon: MapPin },
     { id: 'inventory', label: 'Complaints & Issues', Icon: Table2 },
+    { id: 'users', label: 'User Roles', Icon: Users },
     { id: 'accidents', label: 'SOS & Settings', Icon: Siren },
   ],
   emergency_services: [

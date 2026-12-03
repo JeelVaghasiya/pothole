@@ -2,17 +2,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
-  Ambulance,
-  ArrowUpRight,
   Building2,
-  Car,
-  Landmark,
+  Eye,
+  EyeOff,
+  LogIn,
   MapPin,
   Radar,
   ShieldCheck,
+  UserPlus,
 } from 'lucide-react';
 import TiltCard from '../components/TiltCard';
-import RoleAuthDialog from '../components/RoleAuthDialog';
 import HamburgerNav from '../components/HamburgerNav';
 import DriverDashboard from '../components/DriverDashboard';
 import GovAdminDashboard from '../components/GovAdminDashboard';
@@ -20,8 +19,11 @@ import EmergencyDashboard from '../components/EmergencyDashboard';
 import ToastRegion from '../components/ToastRegion';
 import {
   getSavedUserSession,
+  loginUnified,
+  refreshCurrentUserSession,
+  registerRegularUser,
   signOutUserSession,
-  signUpOrSignInRole,
+  subscribeToUserProfiles,
 } from '../services/dataService';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -32,29 +34,11 @@ const DEFAULT_SECTION_FOR_ROLE = {
   emergency_services: 'dispatch',
 };
 
-const ROLE_OPTIONS = [
-  {
-    role: 'driver',
-    title: 'A. Sign Up as a Driver',
-    subtitle: 'Navigate around potholes and send SOS alerts.',
-    Icon: Car,
-    iconClasses: 'bg-accent-subtle text-accent-text border-accent-border',
-  },
-  {
-    role: 'gov_admin',
-    title: 'B. Sign Up as a Government Admin',
-    subtitle: 'Review complaints and track road repairs.',
-    Icon: Landmark,
-    iconClasses: 'bg-bg-sunken text-text-primary border-border-default',
-  },
-  {
-    role: 'emergency_services',
-    title: 'C. Sign Up Emergency Services',
-    subtitle: 'Verify incident codes and dispatch help.',
-    Icon: Ambulance,
-    iconClasses: 'bg-danger-subtle text-danger-text border-danger-border',
-  },
-];
+const ROLE_LABELS = {
+  driver: 'Driver',
+  gov_admin: 'Government Admin',
+  emergency_services: 'Emergency Services',
+};
 
 const SDG_SLOGANS = [
   '“Detecting hazards before they become tragedies.”',
@@ -82,7 +66,18 @@ export default function HomePage() {
   const [activeSection, setActiveSection] = useState(
     () => DEFAULT_SECTION_FOR_ROLE[getSavedUserSession()?.role] || 'radar'
   );
-  const [authDialogRole, setAuthDialogRole] = useState(null);
+
+  const [authMode, setAuthMode] = useState('signin'); // 'signin' | 'signup'
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [vehicleInfo, setVehicleInfo] = useState('');
+  const [bloodGroup, setBloodGroup] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+
   const [toasts, setToasts] = useState([]);
   const landingRef = useRef(null);
 
@@ -108,27 +103,26 @@ export default function HomePage() {
       gsap.from('.ag-hero-item', {
         y: 20,
         opacity: 0,
-        duration: 0.6,
-        stagger: 0.1,
+        duration: 0.55,
+        stagger: 0.08,
         ease: 'power3.out',
       });
 
-      gsap.from('.ag-role-card', {
-        y: 26,
-        rotateX: 7,
+      gsap.from('.ag-auth-card', {
+        y: 24,
+        rotateX: 5,
         opacity: 0,
         duration: 0.55,
-        stagger: 0.1,
         ease: 'power3.out',
-        delay: 0.12,
+        delay: 0.1,
       });
 
       gsap.utils.toArray('.ag-scroll-float').forEach((el) => {
         gsap.from(el, {
-          y: 30,
-          rotation: 1,
+          y: 28,
+          rotation: 0.8,
           opacity: 0,
-          duration: 0.65,
+          duration: 0.6,
           ease: 'power3.out',
           scrollTrigger: {
             trigger: el,
@@ -153,22 +147,99 @@ export default function HomePage() {
     return () => ctx.revert();
   }, [session]);
 
-  const handleAuthSuccess = async (payload) => {
-    const loggedSession = await signUpOrSignInRole(payload);
-    setAuthDialogRole(null);
-    setSession(loggedSession);
-    setActiveSection(DEFAULT_SECTION_FOR_ROLE[loggedSession.role] || 'radar');
-    pushToast({
-      type: 'success',
-      title: `Signed in as ${loggedSession.full_name}`,
-      message: loggedSession.role.replace('_', ' '),
+  // Keep active user session synced if an Admin updates their role live
+  useEffect(() => {
+    if (!session || session.is_super_admin) return;
+    let cancelled = false;
+
+    const syncRole = async () => {
+      try {
+        const refreshed = await refreshCurrentUserSession();
+        if (cancelled || !refreshed) return;
+        setSession((prev) => {
+          if (!prev) return prev;
+          if (refreshed.role !== prev.role) {
+            setActiveSection(DEFAULT_SECTION_FOR_ROLE[refreshed.role] || 'radar');
+            pushToast({
+              type: 'info',
+              title: 'Account Role Updated',
+              message: `Your access is now ${ROLE_LABELS[refreshed.role] || refreshed.role}.`,
+            });
+            return refreshed;
+          }
+          if (
+            refreshed.station_name !== prev.station_name ||
+            refreshed.full_name !== prev.full_name
+          ) {
+            return refreshed;
+          }
+          return prev;
+        });
+      } catch {
+        // Ignore transient background refresh errors
+      }
+    };
+
+    syncRole();
+    const unsub = subscribeToUserProfiles(() => {
+      syncRole();
     });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [session?.account_key, session?.is_super_admin, pushToast]);
+
+  const switchMode = (nextMode) => {
+    setAuthMode(nextMode);
+    setAuthError('');
+  };
+
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSubmitting(true);
+
+    try {
+      const loggedSession =
+        authMode === 'signup'
+          ? await registerRegularUser({
+              full_name: fullName,
+              email,
+              phone,
+              password,
+              vehicle_info: vehicleInfo,
+              blood_group: bloodGroup,
+            })
+          : await loginUnified({ email, password });
+
+      setSession(loggedSession);
+      setActiveSection(DEFAULT_SECTION_FOR_ROLE[loggedSession.role] || 'radar');
+      setAuthMode('signin');
+      setPassword('');
+      pushToast({
+        type: 'success',
+        title: `Signed in as ${loggedSession.full_name}`,
+        message: ROLE_LABELS[loggedSession.role] || loggedSession.role,
+      });
+    } catch (err) {
+      setAuthError(err?.message || 'Unable to sign in. Check your email and password.');
+    } finally {
+      setAuthSubmitting(false);
+    }
   };
 
   const handleSignOut = () => {
     signOutUserSession();
-    setAuthDialogRole(null);
     setSession(null);
+    setAuthMode('signin');
+    setFullName('');
+    setEmail('');
+    setPassword('');
+    setPhone('');
+    setVehicleInfo('');
+    setBloodGroup('');
+    setAuthError('');
   };
 
   if (session) {
@@ -227,7 +298,7 @@ export default function HomePage() {
       />
 
       {/* Top-Left Brand & Tagline */}
-      <header className="relative z-10 mx-auto max-w-6xl px-5 pt-7 sm:px-8">
+      <header className="relative z-10 mx-auto max-w-6xl px-4 pt-6 sm:px-8 sm:pt-7">
         <div className="ag-hero-item flex items-center gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-solid text-text-on-accent shadow-sm">
             <ShieldCheck className="h-6 w-6" aria-hidden="true" />
@@ -243,84 +314,263 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-5 pt-8 pb-14 sm:px-8 sm:pt-12">
-        {/* Focal Stage + Isometric 3D Grid */}
-        <section className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-          <div className="ag-hero-item lg:col-span-7">
-            <h2 className="text-3xl font-extrabold tracking-tight text-text-primary sm:text-5xl sm:leading-[1.12]">
-              Spot potholes early. Reach help faster.
-            </h2>
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-text-secondary sm:text-base">
-              Drivers get 100-metre road warnings and crash SOS. Authorities see every reported
-              complaint. Emergency responders verify locations and dispatch help.
-            </p>
-          </div>
+      <main className="relative z-10 mx-auto max-w-6xl px-4 pt-6 pb-14 sm:px-8 sm:pt-10">
+        {/* Hero + Single Unified Sign In / Create Account Card */}
+        <section className="antigravity-perspective grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:items-center">
+          <div className="ag-hero-item space-y-6 lg:col-span-6">
+            <div>
+              <h2 className="text-3xl font-extrabold tracking-tight text-text-primary sm:text-5xl sm:leading-[1.1]">
+                Spot potholes early. Reach help faster.
+              </h2>
+              <p className="mt-4 max-w-xl text-sm leading-relaxed text-text-secondary sm:text-base">
+                Sign in with your account to open your assigned workspace: Driver 100-metre hazard
+                radar, Government complaint oversight, or Emergency dispatch response.
+              </p>
+            </div>
 
-          {/* Isometric 3D Radar Preview */}
-          <div className="ag-hero-item iso-stage hidden h-60 items-center justify-center lg:col-span-5 lg:flex">
-            <div className="iso-grid-plane relative h-52 w-64 rounded-3xl border border-border-strong bg-bg-dark p-4 shadow-2xl">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-3xl opacity-25"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(to right, #75b9f8 1px, transparent 1px), linear-gradient(to bottom, #75b9f8 1px, transparent 1px)',
-                  backgroundSize: '26px 26px',
-                }}
-              />
-              <div className="iso-floating-layer relative flex h-full flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-border bg-bg-dark-sunken px-2.5 py-1 text-[10px] font-bold text-accent-on-dark">
-                    <Radar className="h-3 w-3" aria-hidden="true" />
-                    100m Range
-                  </span>
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-danger-solid text-text-on-danger shadow-md">
-                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
-                </div>
+            {/* Isometric 3D Radar Preview */}
+            <div className="iso-stage hidden h-52 items-center justify-start lg:flex">
+              <div className="iso-grid-plane relative h-48 w-64 rounded-3xl border border-border-strong bg-bg-dark p-4 shadow-2xl">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-3xl opacity-15"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, var(--color-accent-on-dark) 1px, transparent 1px), linear-gradient(to bottom, var(--color-accent-on-dark) 1px, transparent 1px)',
+                    backgroundSize: '26px 26px',
+                  }}
+                />
+                <div className="iso-floating-layer relative flex h-full flex-col justify-between">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-border bg-bg-dark-sunken px-2.5 py-1 text-[10px] font-bold text-accent-on-dark">
+                      <Radar className="h-3 w-3" aria-hidden="true" />
+                      100m Range
+                    </span>
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-danger-solid text-text-on-danger shadow-md">
+                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
+                  </div>
 
-                <div className="rounded-2xl border border-neutral-700 bg-bg-dark-sunken/90 px-3.5 py-2.5">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-accent-on-dark">
-                    Live Safety Flow
-                  </p>
-                  <p className="mt-0.5 text-xs font-semibold text-text-inverse">
-                    Hazard Alert · Slow Down · Verified SOS
-                  </p>
+                  <div className="rounded-2xl border border-border-dark bg-bg-dark-sunken/90 px-3.5 py-2.5">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-accent-on-dark">
+                      Unified Access
+                    </p>
+                    <p className="mt-0.5 text-xs font-semibold text-text-inverse">
+                      Driver · Government · Emergency
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </section>
 
-        {/* Three Options Below the Tagline: A, B, C */}
-        <section aria-label="Role access options" className="antigravity-perspective mt-10 sm:mt-12">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {ROLE_OPTIONS.map(({ role, title, subtitle, Icon, iconClasses }) => (
-              <TiltCard key={role} className="ag-role-card h-full">
-                <button
-                  type="button"
-                  onClick={() => setAuthDialogRole(role)}
-                  className="glass-panel-strong group flex h-full w-full cursor-pointer flex-col justify-between rounded-3xl p-6 text-left transition-colors hover:border-accent-solid"
+          {/* Single Unified Login / Registration Card */}
+          <div className="lg:col-span-6">
+            <TiltCard maxTilt={4} className="ag-auth-card">
+              <div className="glass-panel-strong rounded-3xl p-5 sm:p-7">
+                <div
+                  role="tablist"
+                  aria-label="Account mode"
+                  className="grid grid-cols-2 gap-1.5 rounded-2xl border border-border-default bg-bg-sunken p-1"
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${iconClasses}`}
-                    >
-                      <Icon className="h-5 w-5" aria-hidden="true" />
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authMode === 'signin'}
+                    onClick={() => switchMode('signin')}
+                    className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
+                      authMode === 'signin'
+                        ? 'bg-bg-surface text-accent-text shadow-sm'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    <LogIn className="h-4 w-4" aria-hidden="true" />
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authMode === 'signup'}
+                    onClick={() => switchMode('signup')}
+                    className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
+                      authMode === 'signup'
+                        ? 'bg-bg-surface text-accent-text shadow-sm'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    <UserPlus className="h-4 w-4" aria-hidden="true" />
+                    Create Account
+                  </button>
+                </div>
+
+                <form onSubmit={handleAuthSubmit} className="mt-5 space-y-4">
+                  {authMode === 'signup' && (
+                    <div>
+                      <label
+                        htmlFor="auth-fullname"
+                        className="mb-1.5 block text-xs font-semibold text-text-secondary"
+                      >
+                        Full Name
+                      </label>
+                      <input
+                        id="auth-fullname"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="e.g., Aarav Sharma"
+                        className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
+                      />
                     </div>
-                    <ArrowUpRight
-                      className="h-5 w-5 text-text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent-text"
-                      aria-hidden="true"
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="auth-email"
+                      className="mb-1.5 block text-xs font-semibold text-text-secondary"
+                    >
+                      Email Address
+                    </label>
+                    <input
+                      id="auth-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@example.com"
+                      className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
                     />
                   </div>
 
-                  <div className="mt-6">
-                    <h3 className="text-lg font-bold tracking-tight text-text-primary">{title}</h3>
-                    <p className="mt-1 text-xs text-text-secondary">{subtitle}</p>
+                  <div>
+                    <label
+                      htmlFor="auth-password"
+                      className="mb-1.5 block text-xs font-semibold text-text-secondary"
+                    >
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="auth-password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        minLength={authMode === 'signup' ? 6 : 1}
+                        autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={
+                          authMode === 'signup' ? 'At least 6 characters' : 'Enter your password'
+                        }
+                        className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface py-2 pr-11 pl-3.5 text-base text-text-primary"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-text-muted hover:text-text-primary"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
                   </div>
-                </button>
-              </TiltCard>
-            ))}
+
+                  {authMode === 'signup' && (
+                    <>
+                      <div>
+                        <label
+                          htmlFor="auth-phone"
+                          className="mb-1.5 block text-xs font-semibold text-text-secondary"
+                        >
+                          Phone Number (Optional)
+                        </label>
+                        <input
+                          id="auth-phone"
+                          type="tel"
+                          autoComplete="tel"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="+91 98XXXXXXXX"
+                          className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="auth-vehicle"
+                            className="mb-1.5 block text-xs font-semibold text-text-secondary"
+                          >
+                            Vehicle Info (Optional)
+                          </label>
+                          <input
+                            id="auth-vehicle"
+                            type="text"
+                            value={vehicleInfo}
+                            onChange={(e) => setVehicleInfo(e.target.value)}
+                            placeholder="GJ-05-AB-1234"
+                            className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="auth-blood"
+                            className="mb-1.5 block text-xs font-semibold text-text-secondary"
+                          >
+                            Blood Group (Optional)
+                          </label>
+                          <input
+                            id="auth-blood"
+                            type="text"
+                            value={bloodGroup}
+                            onChange={(e) => setBloodGroup(e.target.value)}
+                            placeholder="O+"
+                            className="min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 text-base text-text-primary"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {authError && (
+                    <p
+                      role="alert"
+                      className="rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-xs font-medium text-danger-text"
+                    >
+                      {authError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={authSubmitting}
+                    className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 text-sm font-bold text-text-on-accent transition-colors hover:bg-accent-solid-hover disabled:opacity-60"
+                  >
+                    {authMode === 'signup' ? (
+                      <UserPlus className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <LogIn className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {authSubmitting
+                      ? 'Please wait...'
+                      : authMode === 'signup'
+                      ? 'Create Account'
+                      : 'Sign In'}
+                  </button>
+
+                  <p className="text-center text-xs text-text-muted">
+                    {authMode === 'signup'
+                      ? 'New accounts open in Driver mode. Admins can assign Government or Emergency roles.'
+                      : 'Regular users and Admins sign in from this screen.'}
+                  </p>
+                </form>
+              </div>
+            </TiltCard>
           </div>
         </section>
 
@@ -383,13 +633,6 @@ export default function HomePage() {
           </div>
         </footer>
       </main>
-
-      <RoleAuthDialog
-        open={Boolean(authDialogRole)}
-        role={authDialogRole}
-        onSuccess={handleAuthSuccess}
-        onClose={() => setAuthDialogRole(null)}
-      />
 
       <ToastRegion toasts={toasts} onDismiss={dismissToast} />
     </div>

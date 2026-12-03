@@ -23,10 +23,12 @@ import {
   Sparkles,
   Table2,
   Trash2,
+  Users,
 } from 'lucide-react';
 import LeafletMap from '../components/LeafletMap';
 import TiltCard from '../components/TiltCard';
 import AdminDeleteDialog from '../components/AdminDeleteDialog';
+import UserRolesPanel from '../components/UserRolesPanel';
 import ToastRegion from '../components/ToastRegion';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { SEVERITY_META, STATUS_META } from '../lib/geo';
@@ -36,12 +38,16 @@ import {
   DEFAULT_SETTINGS,
   deletePothole,
   fetchAccidents,
+  fetchAllUsers,
   fetchPotholes,
+  getSavedUserSession,
   getSystemSettings,
+  loginUnified,
   saveSystemSettings,
   seedPotholesAroundLocation,
   subscribeToAccidents,
   subscribeToPotholes,
+  subscribeToUserProfiles,
   updateAccidentStatus,
   updatePothole,
 } from '../services/dataService';
@@ -74,7 +80,11 @@ const ACCIDENT_STATUS_BADGE = {
 };
 
 export default function AdminPage() {
-  const [authorized, setAuthorized] = useState(() => sessionStorage.getItem(ADMIN_SESSION_KEY) === '1');
+  const [authorized, setAuthorized] = useState(
+    () =>
+      sessionStorage.getItem(ADMIN_SESSION_KEY) === '1' ||
+      getSavedUserSession()?.role === 'gov_admin'
+  );
   const [hasSupabaseSession, setHasSupabaseSession] = useState(false);
   const [isSignUpMode, setIsSignUpMode] = useState(false);
   const [authEmail, setAuthEmail] = useState('');
@@ -86,6 +96,7 @@ export default function AdminPage() {
 
   const [potholes, setPotholes] = useState([]);
   const [accidents, setAccidents] = useState([]);
+  const [users, setUsers] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('studio');
@@ -140,13 +151,15 @@ export default function AdminPage() {
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [ph, acc, cfg] = await Promise.all([
+      const [ph, acc, usr, cfg] = await Promise.all([
         fetchPotholes(),
         fetchAccidents(),
+        fetchAllUsers(),
         getSystemSettings(),
       ]);
       setPotholes(ph);
       setAccidents(acc);
+      setUsers(usr);
       setSettings(cfg);
     } catch (err) {
       pushToast({
@@ -168,9 +181,13 @@ export default function AdminPage() {
     const unsubAccidents = subscribeToAccidents(() => {
       fetchAccidents().then(setAccidents).catch(() => {});
     });
+    const unsubUsers = subscribeToUserProfiles(() => {
+      fetchAllUsers().then(setUsers).catch(() => {});
+    });
     return () => {
       unsubPotholes();
       unsubAccidents();
+      unsubUsers();
     };
   }, [authorized, refreshAll]);
 
@@ -199,6 +216,28 @@ export default function AdminPage() {
     setAuthLoading(true);
 
     try {
+      if (authEmail.trim() && !isSignUpMode) {
+        try {
+          const unified = await loginUnified({
+            email: authEmail.trim(),
+            password: authPassword,
+          });
+          if (unified?.role !== 'gov_admin') {
+            setAuthError('This account does not have Government Admin permission.');
+            return;
+          }
+          sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
+          setHasSupabaseSession(true);
+          setAuthorized(true);
+          return;
+        } catch (unifiedErr) {
+          if (!isSupabaseConfigured || !supabase) {
+            throw unifiedErr;
+          }
+          // Fall through to Supabase Auth check if configured
+        }
+      }
+
       if (isSupabaseConfigured && supabase && authEmail.trim()) {
         if (isSignUpMode) {
           const { data, error } = await supabase.auth.signUp({
@@ -745,6 +784,7 @@ export default function AdminPage() {
             { id: 'studio', label: 'Map & Add Pothole', icon: MapIcon },
             { id: 'inventory', label: `Pothole Inventory (${potholes.length})`, icon: Table2 },
             { id: 'accidents', label: `Accident & SOS Monitor (${accidents.length})`, icon: AlertOctagon },
+            { id: 'users', label: `User Roles (${users.length})`, icon: Users },
             { id: 'analytics', label: 'Analytics & Settings', icon: BarChart3 },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -1533,6 +1573,19 @@ export default function AdminPage() {
               </div>
             </div>
           </section>
+        )}
+
+        {activeTab === 'users' && (
+          <UserRolesPanel
+            users={users}
+            onUserUpdated={(updated) =>
+              setUsers((prev) =>
+                prev.map((item) => (item.account_key === updated.account_key ? updated : item))
+              )
+            }
+            onRefresh={() => fetchAllUsers().then(setUsers).catch(() => {})}
+            pushToast={pushToast}
+          />
         )}
       </main>
 

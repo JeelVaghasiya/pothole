@@ -6,9 +6,13 @@ const STORAGE_KEYS = {
   accidents: 'roadkavach_accidents_v2',
   contact: 'roadkavach_emergency_contact_v2',
   settings: 'roadkavach_system_settings_v2',
-  session: 'roadkavach_user_session_v2',
+  session: 'roadkavach_user_session_v3',
+  users: 'roadkavach_users_v3',
   shieldLinks: 'roadkavach_shield_links_v2',
 };
+
+export const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || 'admin@roadkavach.in').trim().toLowerCase();
+const ADMIN_PASSWORD = (import.meta.env.VITE_ADMIN_PASSWORD || 'RoadKavachAdmin@2026').trim();
 
 export const DEFAULT_COORDS = { lat: 23.0225, lng: 72.5714 };
 
@@ -176,88 +180,243 @@ export function generateVerificationCode() {
   return String(Math.floor(1000 + Math.random() * 9000));
 }
 
-// ---------------- ROLE AUTH & PROFILE ----------------
+async function hashPassword(email, password) {
+  const input = `roadkavach:${email.trim().toLowerCase()}:${password}`;
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(input);
+    const buf = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return btoa(unescape(encodeURIComponent(input)));
+}
+
+function stripSensitive(user) {
+  if (!user) return null;
+  const { password_hash, ...safe } = user;
+  return safe;
+}
+
+// ---------------- SINGLE UNIFIED AUTH & ADMIN ROLE MANAGEMENT ----------------
 
 export function getSavedUserSession() {
   return readLocal(STORAGE_KEYS.session, null);
 }
 
-export async function signUpOrSignInRole({
-  mode = 'signup', // signup | signin | demo
-  role, // driver | gov_admin | emergency_services
+export async function registerRegularUser({
   full_name,
   email,
-  phone,
+  phone = '',
+  password,
   vehicle_info = '',
   blood_group = '',
-  station_name = '',
   location_sharing_enabled = true,
   sms_permission_enabled = true,
 }) {
   const cleanEmail = (email || '').trim().toLowerCase();
-  const accountKey = cleanEmail || `${role}-${(phone || 'demo').replace(/\D/g, '') || getOrCreateDeviceId()}`;
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Enter a valid email address.');
+  }
+  if (!password || password.length < 6) {
+    throw new Error('Password must be at least 6 characters.');
+  }
+  if (cleanEmail === ADMIN_EMAIL) {
+    throw new Error('This email is reserved for the system administrator. Use Sign In instead.');
+  }
 
-  const profile = {
-    account_key: accountKey,
-    role,
-    full_name: (full_name || '').trim() || (role === 'driver' ? 'Aarav Patel' : role === 'gov_admin' ? 'Gov Road Officer' : 'EMS Unit 108'),
+  const passwordHash = await hashPassword(cleanEmail, password);
+  const profileRow = {
+    account_key: cleanEmail,
+    role: 'driver', // Every new registration starts as a regular Driver login
+    full_name: (full_name || '').trim() || cleanEmail.split('@')[0],
     email: cleanEmail,
     phone: (phone || '').trim() || '+91 98765 43210',
     vehicle_info: (vehicle_info || '').trim(),
     blood_group: (blood_group || '').trim(),
-    station_name: (station_name || '').trim() || (role === 'emergency_services' ? 'Central EMS Station 108' : ''),
+    station_name: '',
     location_sharing_enabled: Boolean(location_sharing_enabled),
     sms_permission_enabled: Boolean(sms_permission_enabled),
-    mode,
-    signed_in_at: new Date().toISOString(),
+    password_hash: passwordHash,
   };
 
   if (isSupabaseConfigured && supabase) {
+    const { data: existing, error: checkErr } = await supabase
+      .from('user_profiles')
+      .select('account_key')
+      .eq('account_key', cleanEmail)
+      .maybeSingle();
+
+    if (checkErr) throw checkErr;
+    if (existing) {
+      throw new Error('An account with this email already exists. Please sign in.');
+    }
+
+    const { data, error } = await supabase
+      .from('user_profiles')
+      .insert([profileRow])
+      .select()
+      .single();
+
+    if (error) throw error;
+    const safeSession = { ...stripSensitive(data), signed_in_at: new Date().toISOString() };
+    writeLocal(STORAGE_KEYS.session, safeSession);
+    return safeSession;
+  }
+
+  const localUsers = readLocal(STORAGE_KEYS.users, []);
+  if (localUsers.some((u) => u.account_key === cleanEmail)) {
+    throw new Error('An account with this email already exists. Please sign in.');
+  }
+  const created = {
+    id: `usr-${Date.now()}`,
+    ...profileRow,
+    created_at: new Date().toISOString(),
+  };
+  writeLocal(STORAGE_KEYS.users, [created, ...localUsers]);
+  const safeSession = { ...stripSensitive(created), signed_in_at: new Date().toISOString() };
+  writeLocal(STORAGE_KEYS.session, safeSession);
+  return safeSession;
+}
+
+export async function loginUnified({ email, password }) {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !password) {
+    throw new Error('Enter both email and password.');
+  }
+
+  // 1. Single Admin login check
+  if (cleanEmail === ADMIN_EMAIL) {
+    if (password !== ADMIN_PASSWORD) {
+      throw new Error('Incorrect administrator password.');
+    }
+    const adminSession = {
+      id: 'super-admin',
+      account_key: ADMIN_EMAIL,
+      role: 'gov_admin',
+      is_super_admin: true,
+      full_name: 'Government Admin',
+      email: ADMIN_EMAIL,
+      phone: '+91 1800 11 2026',
+      location_sharing_enabled: true,
+      sms_permission_enabled: true,
+      signed_in_at: new Date().toISOString(),
+    };
+    writeLocal(STORAGE_KEYS.session, adminSession);
+    return adminSession;
+  }
+
+  // 2. Regular user lookup (inherits whatever role Admin assigned)
+  const passwordHash = await hashPassword(cleanEmail, password);
+
+  if (isSupabaseConfigured && supabase) {
+    const { data: user, error } = await supabase
+      .from('user_profiles')
+      .select('*')
+      .eq('account_key', cleanEmail)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!user) {
+      throw new Error('No account found for this email. Create an account first.');
+    }
+    if (user.password_hash && user.password_hash !== passwordHash) {
+      throw new Error('Incorrect password.');
+    }
+    const safeSession = { ...stripSensitive(user), signed_in_at: new Date().toISOString() };
+    writeLocal(STORAGE_KEYS.session, safeSession);
+    return safeSession;
+  }
+
+  const localUsers = readLocal(STORAGE_KEYS.users, []);
+  const user = localUsers.find((u) => u.account_key === cleanEmail);
+  if (!user) {
+    throw new Error('No account found for this email. Create an account first.');
+  }
+  if (user.password_hash && user.password_hash !== passwordHash) {
+    throw new Error('Incorrect password.');
+  }
+  const safeSession = { ...stripSensitive(user), signed_in_at: new Date().toISOString() };
+  writeLocal(STORAGE_KEYS.session, safeSession);
+  return safeSession;
+}
+
+export async function refreshCurrentUserSession() {
+  const current = getSavedUserSession();
+  if (!current || current.is_super_admin || !current.account_key) return current;
+
+  if (isSupabaseConfigured && supabase) {
     try {
-      const { data: existing } = await supabase
+      const { data } = await supabase
         .from('user_profiles')
         .select('*')
-        .eq('account_key', accountKey)
+        .eq('account_key', current.account_key)
         .maybeSingle();
-
-      if (mode === 'signin' && existing) {
-        const merged = { ...existing, role, signed_in_at: new Date().toISOString() };
+      if (data) {
+        const merged = { ...current, ...stripSensitive(data) };
         writeLocal(STORAGE_KEYS.session, merged);
         return merged;
       }
-
-      const { data, error } = await supabase
-        .from('user_profiles')
-        .upsert(
-          {
-            account_key: profile.account_key,
-            role: profile.role,
-            full_name: profile.full_name,
-            email: profile.email,
-            phone: profile.phone,
-            vehicle_info: profile.vehicle_info,
-            blood_group: profile.blood_group,
-            station_name: profile.station_name,
-            location_sharing_enabled: profile.location_sharing_enabled,
-            sms_permission_enabled: profile.sms_permission_enabled,
-          },
-          { onConflict: 'account_key' }
-        )
-        .select()
-        .single();
-
-      if (!error && data) {
-        const sessionObj = { ...data, signed_in_at: new Date().toISOString() };
-        writeLocal(STORAGE_KEYS.session, sessionObj);
-        return sessionObj;
-      }
     } catch {
-      // Fall back cleanly to local session storage
+      return current;
+    }
+  } else {
+    const localUsers = readLocal(STORAGE_KEYS.users, []);
+    const found = localUsers.find((u) => u.account_key === current.account_key);
+    if (found) {
+      const merged = { ...current, ...stripSensitive(found) };
+      writeLocal(STORAGE_KEYS.session, merged);
+      return merged;
     }
   }
+  return current;
+}
 
-  writeLocal(STORAGE_KEYS.session, profile);
-  return profile;
+export async function fetchAllUsers() {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('user_profiles')
+      .select('id, account_key, role, full_name, email, phone, vehicle_info, blood_group, station_name, created_at, updated_at')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return data || [];
+  }
+  return readLocal(STORAGE_KEYS.users, []).map(stripSensitive);
+}
+
+export async function updateUserRoleByAdmin(accountKey, nextRole, extraFields = {}) {
+  const allowed = ['driver', 'gov_admin', 'emergency_services'];
+  if (!allowed.includes(nextRole)) {
+    throw new Error('Invalid role selection.');
+  }
+
+  const updates = {
+    role: nextRole,
+    ...(extraFields.station_name !== undefined ? { station_name: extraFields.station_name } : {}),
+  };
+
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('user_profiles')
+      .update(updates)
+      .eq('account_key', accountKey)
+      .select('id, account_key, role, full_name, email, phone, vehicle_info, blood_group, station_name, created_at, updated_at')
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  const localUsers = readLocal(STORAGE_KEYS.users, []);
+  let updated = null;
+  const nextUsers = localUsers.map((u) => {
+    if (u.account_key === accountKey) {
+      updated = { ...u, ...updates, updated_at: new Date().toISOString() };
+      return updated;
+    }
+    return u;
+  });
+  writeLocal(STORAGE_KEYS.users, nextUsers);
+  return stripSensitive(updated);
 }
 
 export async function updateCurrentUserProfile(updates) {
@@ -265,28 +424,29 @@ export async function updateCurrentUserProfile(updates) {
   const merged = { ...current, ...updates, updated_at: new Date().toISOString() };
   writeLocal(STORAGE_KEYS.session, merged);
 
-  if (isSupabaseConfigured && supabase && merged.account_key) {
+  if (isSupabaseConfigured && supabase && merged.account_key && !merged.is_super_admin) {
     try {
       await supabase
         .from('user_profiles')
-        .upsert(
-          {
-            account_key: merged.account_key,
-            role: merged.role || 'driver',
-            full_name: merged.full_name || 'Driver',
-            email: merged.email || '',
-            phone: merged.phone || '',
-            vehicle_info: merged.vehicle_info || '',
-            blood_group: merged.blood_group || '',
-            station_name: merged.station_name || '',
-            location_sharing_enabled: Boolean(merged.location_sharing_enabled),
-            sms_permission_enabled: Boolean(merged.sms_permission_enabled),
-          },
-          { onConflict: 'account_key' }
-        );
+        .update({
+          full_name: merged.full_name || 'Driver',
+          phone: merged.phone || '',
+          vehicle_info: merged.vehicle_info || '',
+          blood_group: merged.blood_group || '',
+          station_name: merged.station_name || '',
+          location_sharing_enabled: Boolean(merged.location_sharing_enabled),
+          sms_permission_enabled: Boolean(merged.sms_permission_enabled),
+        })
+        .eq('account_key', merged.account_key);
     } catch {
       // Keep local update if offline
     }
+  } else if (!merged.is_super_admin && merged.account_key) {
+    const localUsers = readLocal(STORAGE_KEYS.users, []);
+    writeLocal(
+      STORAGE_KEYS.users,
+      localUsers.map((u) => (u.account_key === merged.account_key ? { ...u, ...updates } : u))
+    );
   }
 
   return merged;
@@ -512,9 +672,6 @@ export async function updateAccidentStatus(id, updates) {
   return updated;
 }
 
-/**
- * Shield Verification: emergency contact enters unique code to share incident location with Emergency Services.
- */
 export async function verifyShieldIncidentCode(code, customCoords = null) {
   const cleanCode = String(code || '').trim();
   if (!cleanCode) throw new Error('Enter the verification code received on your emergency contact alert.');
@@ -545,15 +702,12 @@ export async function verifyShieldIncidentCode(code, customCoords = null) {
   return updateAccidentStatus(match.id, updates);
 }
 
-/**
- * Emergency Services Uber/Ola-style PIN verification before accepting dispatch.
- */
 export async function verifyEmergencyDispatchPin(accidentId, enteredPin, unitName = 'EMS Rapid Unit 108') {
   const events = await fetchAccidents();
   const target = events.find((e) => e.id === accidentId);
   if (!target) throw new Error('Incident not found.');
   if (String(target.verification_code).trim() !== String(enteredPin || '').trim()) {
-    throw new Error('Verification PIN mismatch. Ask emergency contact / Shield for the 4-digit incident code.');
+    throw new Error('Verification PIN mismatch. Check the 4-digit incident code.');
   }
   return updateAccidentStatus(accidentId, {
     status: 'dispatched',
@@ -737,4 +891,23 @@ export function subscribeToAccidents(onChange) {
     window.removeEventListener('storage', handleStorage);
     window.removeEventListener('roadkavach-storage-sync', handleCustom);
   };
+}
+
+export function subscribeToUserProfiles(onChange) {
+  if (isSupabaseConfigured && supabase) {
+    const channel = supabase
+      .channel('public:user_profiles')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_profiles' }, () => {
+        onChange();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }
+  const handleStorage = (e) => {
+    if (!e.key || e.key === STORAGE_KEYS.users) onChange();
+  };
+  window.addEventListener('storage', handleStorage);
+  return () => window.removeEventListener('storage', handleStorage);
 }

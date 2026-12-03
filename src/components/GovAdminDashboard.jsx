@@ -16,10 +16,12 @@ import {
   Settings,
   Sparkles,
   Trash2,
+  Users,
 } from 'lucide-react';
 import LeafletMap from './LeafletMap';
 import TiltCard from './TiltCard';
 import AdminDeleteDialog from './AdminDeleteDialog';
+import UserRolesPanel from './UserRolesPanel';
 import { SEVERITY_META, STATUS_META } from '../lib/geo';
 import {
   createPothole,
@@ -27,12 +29,14 @@ import {
   DEFAULT_SETTINGS,
   deletePothole,
   fetchAccidents,
+  fetchAllUsers,
   fetchPotholes,
   getSystemSettings,
   saveSystemSettings,
   seedPotholesAroundLocation,
   subscribeToAccidents,
   subscribeToPotholes,
+  subscribeToUserProfiles,
   updateAccidentStatus,
   updatePothole,
 } from '../services/dataService';
@@ -55,6 +59,7 @@ const EMPTY_FORM = {
 export default function GovAdminDashboard({ activeSection = 'overview', onChangeSection, pushToast }) {
   const [potholes, setPotholes] = useState([]);
   const [accidents, setAccidents] = useState([]);
+  const [users, setUsers] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
 
@@ -92,13 +97,15 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [ph, acc, cfg] = await Promise.all([
+      const [ph, acc, usr, cfg] = await Promise.all([
         fetchPotholes(),
         fetchAccidents(),
+        fetchAllUsers(),
         getSystemSettings(),
       ]);
       setPotholes(ph);
       setAccidents(acc);
+      setUsers(usr);
       setSettings(cfg);
     } catch (err) {
       pushToast({ type: 'error', title: 'Sync Error', message: err?.message });
@@ -111,9 +118,11 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
     refreshAll();
     const unsubPh = subscribeToPotholes(() => fetchPotholes().then(setPotholes).catch(() => {}));
     const unsubAcc = subscribeToAccidents(() => fetchAccidents().then(setAccidents).catch(() => {}));
+    const unsubUsr = subscribeToUserProfiles(() => fetchAllUsers().then(setUsers).catch(() => {}));
     return () => {
       unsubPh();
       unsubAcc();
+      unsubUsr();
     };
   }, [refreshAll]);
 
@@ -221,6 +230,18 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
           Government Road Authority Dashboard
         </h1>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onChangeSection?.('users')}
+            className={`flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+              activeSection === 'users'
+                ? 'border-accent-solid bg-accent-subtle text-accent-text'
+                : 'border-border-default bg-bg-surface text-text-primary hover:bg-bg-sunken'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+            User Roles ({users.length})
+          </button>
           <button
             type="button"
             onClick={refreshAll}
@@ -735,6 +756,17 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
             </form>
           </div>
         </section>
+      )}
+
+      {activeSection === 'users' && (
+        <UserRolesPanel
+          users={users}
+          onUserUpdated={(updated) =>
+            setUsers((prev) => prev.map((item) => (item.account_key === updated.account_key ? updated : item)))
+          }
+          onRefresh={() => fetchAllUsers().then(setUsers).catch(() => {})}
+          pushToast={pushToast}
+        />
       )}
 
       <AdminDeleteDialog
