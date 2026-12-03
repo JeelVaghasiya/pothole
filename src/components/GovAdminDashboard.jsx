@@ -1,0 +1,739 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  BarChart3,
+  CheckCircle2,
+  Clock,
+  Crosshair,
+  Download,
+  Edit3,
+  FileWarning,
+  LocateFixed,
+  MapPin,
+  PhoneCall,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import LeafletMap from './LeafletMap';
+import AdminDeleteDialog from './AdminDeleteDialog';
+import { SEVERITY_META, STATUS_META } from '../lib/geo';
+import {
+  createPothole,
+  DEFAULT_COORDS,
+  DEFAULT_SETTINGS,
+  deletePothole,
+  fetchAccidents,
+  fetchPotholes,
+  getSystemSettings,
+  saveSystemSettings,
+  seedPotholesAroundLocation,
+  subscribeToAccidents,
+  subscribeToPotholes,
+  updateAccidentStatus,
+  updatePothole,
+} from '../services/dataService';
+
+const EMPTY_FORM = {
+  title: '',
+  road_name: '',
+  latitude: DEFAULT_COORDS.lat,
+  longitude: DEFAULT_COORDS.lng,
+  severity: 'severe',
+  status: 'active',
+  recommended_speed_kmh: 20,
+  warning_radius_m: 280,
+  depth_cm: 8.5,
+  diameter_cm: 55,
+  lane_info: 'Center Lane',
+  description: '',
+};
+
+export default function GovAdminDashboard({ activeSection = 'overview', onChangeSection, pushToast }) {
+  const [potholes, setPotholes] = useState([]);
+  const [accidents, setAccidents] = useState([]);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [loading, setLoading] = useState(true);
+
+  // Map & Form
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState(null);
+  const [pinDropMode, setPinDropMode] = useState(true);
+  const [adminMapTheme, setAdminMapTheme] = useState('light');
+  const [draftPin, setDraftPin] = useState({ lat: DEFAULT_COORDS.lat, lng: DEFAULT_COORDS.lng });
+  const [flyToTarget, setFlyToTarget] = useState(null);
+  const [selectedPotholeId, setSelectedPotholeId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Inventory Filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterSeverity, setFilterSeverity] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [filterSource, setFilterSource] = useState('all');
+
+  const refreshAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [ph, acc, cfg] = await Promise.all([
+        fetchPotholes(),
+        fetchAccidents(),
+        getSystemSettings(),
+      ]);
+      setPotholes(ph);
+      setAccidents(acc);
+      setSettings(cfg);
+    } catch (err) {
+      pushToast({ type: 'error', title: 'Sync Error', message: err?.message });
+    } finally {
+      setLoading(false);
+    }
+  }, [pushToast]);
+
+  useEffect(() => {
+    refreshAll();
+    const unsubPh = subscribeToPotholes(() => fetchPotholes().then(setPotholes).catch(() => {}));
+    const unsubAcc = subscribeToAccidents(() => fetchAccidents().then(setAccidents).catch(() => {}));
+    return () => {
+      unsubPh();
+      unsubAcc();
+    };
+  }, [refreshAll]);
+
+  // PDF-required complaint statistics
+  const stats = useMemo(() => {
+    const totalIssuesRaised = potholes.length;
+    const totalComplaints = potholes.filter((p) => p.source_type === 'driver_complaint').length;
+    const issuesResolved = potholes.filter((p) => p.status === 'resolved').length;
+    const pendingIssues = potholes.filter((p) => p.status !== 'resolved').length;
+    const criticalPending = potholes.filter(
+      (p) => p.status !== 'resolved' && (p.severity === 'critical' || p.severity === 'severe')
+    ).length;
+    const repairScheduled = potholes.filter((p) => p.status === 'repair_scheduled').length;
+    const resolutionRate = totalIssuesRaised > 0 ? Math.round((issuesResolved / totalIssuesRaised) * 100) : 0;
+    return {
+      totalComplaints,
+      totalIssuesRaised,
+      issuesResolved,
+      pendingIssues,
+      criticalPending,
+      repairScheduled,
+      resolutionRate,
+    };
+  }, [potholes]);
+
+  const filteredPotholes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return potholes.filter((p) => {
+      if (filterSeverity !== 'all' && p.severity !== filterSeverity) return false;
+      if (filterStatus !== 'all' && p.status !== filterStatus) return false;
+      if (filterSource !== 'all' && (p.source_type || 'admin_entry') !== filterSource) return false;
+      if (q && !`${p.title} ${p.road_name} ${p.description} ${p.reporter_name || ''}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [potholes, searchQuery, filterSeverity, filterStatus, filterSource]);
+
+  const handleMapClick = useCallback((lat, lng) => {
+    setDraftPin({ lat, lng });
+    setForm((prev) => ({ ...prev, latitude: lat, longitude: lng }));
+  }, []);
+
+  const handleSubmitPothole = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) {
+      pushToast({ type: 'warning', title: 'Missing Title', message: 'Enter a pothole title.' });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      if (editingId) {
+        await updatePothole(editingId, {
+          ...form,
+          latitude: Number(form.latitude),
+          longitude: Number(form.longitude),
+        });
+        setEditingId(null);
+        pushToast({ type: 'success', title: 'Issue Updated', message: form.title });
+      } else {
+        const created = await createPothole({ ...form, source_type: 'admin_entry', reported_by: 'admin' });
+        pushToast({ type: 'success', title: 'Pothole Added to Map', message: created.title });
+      }
+      setForm({ ...EMPTY_FORM, latitude: draftPin.lat, longitude: draftPin.lng });
+      await refreshAll();
+    } catch (err) {
+      pushToast({ type: 'error', title: 'Save Failed', message: err?.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleQuickStatus = async (id, status) => {
+    await updatePothole(id, { status });
+    await refreshAll();
+    pushToast({ type: 'success', title: 'Complaint Status Updated', message: STATUS_META[status]?.label });
+  };
+
+  const handleDeleteConfirm = async (ph) => {
+    setDeleteTarget(null);
+    try {
+      await deletePothole(ph.id);
+      pushToast({ type: 'info', title: 'Marker Deleted', message: ph.title });
+      await refreshAll();
+    } catch (err) {
+      pushToast({ type: 'error', title: 'Delete Failed', message: err?.message });
+    }
+  };
+
+  const handleExportCsv = () => {
+    const headers = ['id', 'title', 'road_name', 'source_type', 'severity', 'status', 'latitude', 'longitude', 'recommended_speed_kmh'];
+    const rows = potholes.map((p) => headers.map((h) => `"${String(p[h] ?? '').replace(/"/g, '""')}"`).join(','));
+    const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `roadkavach-complaints-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      {/* Top Action Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">Government Road Authority Dashboard</h1>
+          <p className="text-xs text-slate-600">
+            Track citizen complaints, issues raised &amp; resolved, pending repairs, and road hazard maps.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={refreshAll}
+            className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Sync
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      {/* Required Complaint Statistics KPIs */}
+      <section aria-label="Government complaint statistics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="glass-panel-strong rounded-2xl p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Total Complaints
+            </span>
+            <FileWarning className="h-5 w-5 text-blue-600" aria-hidden="true" />
+          </div>
+          <p className="font-mono mt-2 text-3xl font-extrabold text-slate-900">{stats.totalComplaints}</p>
+          <p className="mt-1 text-xs text-slate-600">Submitted directly by drivers</p>
+        </div>
+
+        <div className="glass-panel-strong rounded-2xl p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Total Issues Raised
+            </span>
+            <AlertTriangle className="h-5 w-5 text-orange-600" aria-hidden="true" />
+          </div>
+          <p className="font-mono mt-2 text-3xl font-extrabold text-orange-600">{stats.totalIssuesRaised}</p>
+          <p className="mt-1 text-xs text-slate-600">Complaints + municipal inspections</p>
+        </div>
+
+        <div className="glass-panel-strong rounded-2xl p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Issues Resolved
+            </span>
+            <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+          </div>
+          <p className="font-mono mt-2 text-3xl font-extrabold text-emerald-600">{stats.issuesResolved}</p>
+          <p className="mt-1 text-xs text-slate-600">{stats.resolutionRate}% overall resolution rate</p>
+        </div>
+
+        <div className="glass-panel-strong rounded-2xl p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Pending Issues
+            </span>
+            <Clock className="h-5 w-5 text-red-600" aria-hidden="true" />
+          </div>
+          <p className="font-mono mt-2 text-3xl font-extrabold text-red-600">{stats.pendingIssues}</p>
+          <p className="mt-1 text-xs text-slate-600">
+            {stats.criticalPending} critical/severe · {stats.repairScheduled} scheduled
+          </p>
+        </div>
+      </section>
+
+      {/* OVERVIEW & ANALYTICS */}
+      {activeSection === 'overview' && (
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="glass-panel-strong space-y-4 rounded-3xl p-5">
+            <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
+              <BarChart3 className="h-5 w-5 text-blue-600" aria-hidden="true" />
+              <h2 className="text-base font-bold text-slate-900">Complaint Statistics by Severity</h2>
+            </div>
+            {Object.entries(SEVERITY_META).map(([key, meta]) => {
+              const count = potholes.filter((p) => p.severity === key).length;
+              const pct = potholes.length > 0 ? Math.round((count / potholes.length) * 100) : 0;
+              return (
+                <div key={key} className="space-y-1">
+                  <div className="flex justify-between text-xs font-semibold">
+                    <span>{meta.label}</span>
+                    <span className="font-mono">
+                      {count} ({pct}%)
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${pct}%`, backgroundColor: meta.badgeHex }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="glass-panel-strong space-y-4 rounded-3xl p-5">
+            <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
+              <BarChart3 className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+              <h2 className="text-base font-bold text-slate-900">Resolution Pipeline</h2>
+            </div>
+            {Object.entries(STATUS_META).map(([key, meta]) => {
+              const count = potholes.filter((p) => p.status === key).length;
+              const pct = potholes.length > 0 ? Math.round((count / potholes.length) * 100) : 0;
+              return (
+                <div key={key} className="space-y-1">
+                  <div className="flex justify-between text-xs font-semibold">
+                    <span>{meta.label}</span>
+                    <span className="font-mono">
+                      {count} ({pct}%)
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${pct}%`, backgroundColor: meta.color }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* MAP STUDIO */}
+      {activeSection === 'studio' && (
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="glass-panel-strong overflow-hidden rounded-3xl lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                <Crosshair className="h-4 w-4 text-blue-600" aria-hidden="true" />
+                <span>Click map to place pothole pin</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center rounded-xl border border-slate-300 bg-slate-100 p-0.5">
+                  {[
+                    { id: 'light', label: 'Map' },
+                    { id: 'satellite', label: 'Satellite' },
+                    { id: 'dark', label: 'Night' },
+                  ].map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      onClick={() => setAdminMapTheme(l.id)}
+                      className={`min-h-8 cursor-pointer rounded-lg px-2.5 text-xs font-semibold ${
+                        adminMapTheme === l.id ? 'bg-slate-900 text-white' : 'text-slate-700'
+                      }`}
+                    >
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPinDropMode((v) => !v)}
+                  className={`min-h-9 cursor-pointer rounded-xl px-3 text-xs font-semibold ${
+                    pinDropMode ? 'bg-blue-600 text-white' : 'border border-slate-300 bg-white'
+                  }`}
+                >
+                  {pinDropMode ? 'Pin Drop: ON' : 'Pin Drop: OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await seedPotholesAroundLocation(draftPin.lat, draftPin.lng);
+                    await refreshAll();
+                    pushToast({ type: 'success', title: 'Seeded 5 Hazards', message: 'Added demo potholes around pin.' });
+                  }}
+                  className="flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-amber-400/50 bg-amber-50 px-3 text-xs font-semibold text-amber-900"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                  Seed 5 Here
+                </button>
+              </div>
+            </div>
+            <div className="h-[300px] w-full sm:h-[440px]">
+              <LeafletMap
+                center={[draftPin.lat, draftPin.lng]}
+                zoom={15}
+                mapTheme={adminMapTheme}
+                potholes={potholes}
+                accidentMarkers={accidents}
+                selectedPotholeId={selectedPotholeId}
+                onSelectPothole={(ph) => {
+                  setEditingId(ph.id);
+                  setSelectedPotholeId(ph.id);
+                  setForm({
+                    title: ph.title,
+                    road_name: ph.road_name,
+                    latitude: ph.latitude,
+                    longitude: ph.longitude,
+                    severity: ph.severity,
+                    status: ph.status,
+                    recommended_speed_kmh: ph.recommended_speed_kmh,
+                    warning_radius_m: ph.warning_radius_m,
+                    depth_cm: ph.depth_cm,
+                    diameter_cm: ph.diameter_cm,
+                    lane_info: ph.lane_info,
+                    description: ph.description || '',
+                  });
+                }}
+                interactiveAddMode={pinDropMode}
+                draftPin={draftPin}
+                onMapClick={handleMapClick}
+                onDraftDragEnd={handleMapClick}
+                flyToTarget={flyToTarget}
+              />
+            </div>
+          </div>
+
+          <div className="glass-panel-strong rounded-3xl p-5 lg:col-span-5">
+            <h2 className="border-b border-slate-200 pb-3 text-base font-bold text-slate-900">
+              {editingId ? 'Edit Hazard / Complaint' : 'Add Official Pothole Marker'}
+            </h2>
+            <form onSubmit={handleSubmitPothole} className="mt-4 space-y-3">
+              <div>
+                <label htmlFor="gov-title" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Hazard Title *
+                </label>
+                <input
+                  id="gov-title"
+                  type="text"
+                  required
+                  value={form.title}
+                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="gov-road" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Road / Landmark
+                </label>
+                <input
+                  id="gov-road"
+                  type="text"
+                  value={form.road_name}
+                  onChange={(e) => setForm((f) => ({ ...f, road_name: e.target.value }))}
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="number"
+                  step="0.000001"
+                  aria-label="Latitude"
+                  value={form.latitude}
+                  onChange={(e) => setForm((f) => ({ ...f, latitude: Number(e.target.value) }))}
+                  className="font-mono min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs"
+                />
+                <input
+                  type="number"
+                  step="0.000001"
+                  aria-label="Longitude"
+                  value={form.longitude}
+                  onChange={(e) => setForm((f) => ({ ...f, longitude: Number(e.target.value) }))}
+                  className="font-mono min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  aria-label="Severity"
+                  value={form.severity}
+                  onChange={(e) => setForm((f) => ({ ...f, severity: e.target.value }))}
+                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                >
+                  <option value="low">Low</option>
+                  <option value="moderate">Moderate</option>
+                  <option value="severe">Severe</option>
+                  <option value="critical">Critical</option>
+                </select>
+                <select
+                  aria-label="Status"
+                  value={form.status}
+                  onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
+                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                >
+                  {Object.entries(STATUS_META).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {submitting ? 'Saving...' : editingId ? 'Save Changes' : 'Publish Pothole to Map'}
+              </button>
+            </form>
+          </div>
+        </section>
+      )}
+
+      {/* COMPLAINTS & ISSUES TABLE */}
+      {(activeSection === 'inventory' || activeSection === 'overview') && (
+        <section className="glass-panel-strong rounded-3xl p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-slate-900">
+              Complaints &amp; Road Issues ({filteredPotholes.length})
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  aria-label="Search complaints"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search complaints..."
+                  className="min-h-10 rounded-xl border border-slate-300 bg-white pr-3 pl-9 text-xs"
+                />
+              </div>
+              <select
+                aria-label="Filter by source"
+                value={filterSource}
+                onChange={(e) => setFilterSource(e.target.value)}
+                className="min-h-10 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold"
+              >
+                <option value="all">All Sources</option>
+                <option value="driver_complaint">Driver Complaints</option>
+                <option value="admin_entry">Admin Entries</option>
+              </select>
+              <select
+                aria-label="Filter by status"
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="min-h-10 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold"
+              >
+                <option value="all">All Statuses</option>
+                {Object.entries(STATUS_META).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div tabIndex={0} role="region" aria-label="Complaints table" className="table-wrapper rounded-2xl border border-slate-200 bg-white">
+            <table className="rp-table text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-bold uppercase text-slate-600">
+                <tr>
+                  <th className="border-b border-slate-200 px-4 py-3">Complaint / Issue</th>
+                  <th className="border-b border-slate-200 px-4 py-3">Source</th>
+                  <th className="border-b border-slate-200 px-4 py-3">Severity</th>
+                  <th className="border-b border-slate-200 px-4 py-3">Status</th>
+                  <th className="border-b border-slate-200 px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredPotholes.map((ph) => {
+                  const sev = SEVERITY_META[ph.severity] || SEVERITY_META.moderate;
+                  return (
+                    <tr key={ph.id} className="hover:bg-slate-50">
+                      <th scope="row" className="px-4 py-3 font-medium">
+                        <p className="font-bold text-slate-900">{ph.title}</p>
+                        <p className="text-xs font-normal text-slate-600">{ph.road_name}</p>
+                      </th>
+                      <td data-label="Source" className="px-4 py-3 text-xs font-semibold">
+                        {ph.source_type === 'driver_complaint'
+                          ? `Driver (${ph.reporter_name || 'Citizen'})`
+                          : 'Gov Admin'}
+                      </td>
+                      <td data-label="Severity" className="px-4 py-3">
+                        <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-bold ${sev.bgClass}`}>
+                          {sev.label}
+                        </span>
+                      </td>
+                      <td data-label="Status" className="px-4 py-3">
+                        <select
+                          aria-label={`Update status for ${ph.title}`}
+                          value={ph.status}
+                          onChange={(e) => handleQuickStatus(ph.id, e.target.value)}
+                          className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
+                        >
+                          {Object.entries(STATUS_META).map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {v.label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td data-label="Actions" className="px-4 py-3 text-right">
+                        <div className="inline-flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(ph.id);
+                              setForm({ ...ph });
+                              setDraftPin({ lat: ph.latitude, lng: ph.longitude });
+                              setFlyToTarget({ lat: ph.latitude, lng: ph.longitude, zoom: 17, ts: Date.now() });
+                              onChangeSection?.('studio');
+                            }}
+                            aria-label={`Edit ${ph.title}`}
+                            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-blue-50"
+                          >
+                            <Edit3 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(ph)}
+                            aria-label={`Delete ${ph.title}`}
+                            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* SOS & GLOBAL SETTINGS */}
+      {activeSection === 'accidents' && (
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="glass-panel-strong rounded-3xl p-5">
+            <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-slate-900">
+              <AlertOctagon className="h-5 w-5 text-red-600" aria-hidden="true" />
+              Logged Accident SOS Incidents ({accidents.length})
+            </h2>
+            <div className="space-y-2.5">
+              {accidents.length === 0 ? (
+                <p className="text-xs text-slate-500">No SOS alerts recorded yet.</p>
+              ) : (
+                accidents.slice(0, 8).map((a) => (
+                  <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-xs">
+                    <div>
+                      <p className="font-bold text-slate-900">
+                        {a.driver_name} · PIN: <span className="font-mono">{a.verification_code}</span>
+                      </p>
+                      <p className="text-slate-600">
+                        {a.impact_g_force}G · ICE: {a.emergency_contact_name} ({a.emergency_contact_phone})
+                      </p>
+                    </div>
+                    <select
+                      value={a.status}
+                      onChange={async (e) => {
+                        await updateAccidentStatus(a.id, { status: e.target.value });
+                        await refreshAll();
+                      }}
+                      className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 font-semibold"
+                    >
+                      <option value="active_sos">Active SOS</option>
+                      <option value="acknowledged">Acknowledged</option>
+                      <option value="dispatched">Dispatched</option>
+                      <option value="on_scene">On Scene</option>
+                      <option value="resolved">Resolved</option>
+                      <option value="false_alarm">False Alarm</option>
+                    </select>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="glass-panel-strong rounded-3xl p-5">
+            <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-slate-900">
+              <Settings className="h-5 w-5 text-blue-600" aria-hidden="true" />
+              Global Alert Threshold Settings
+            </h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await saveSystemSettings(settings);
+                pushToast({ type: 'success', title: 'Settings Saved', message: 'Alert parameters updated.' });
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="g-warn" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Warning Radius (m)
+                  </label>
+                  <input
+                    id="g-warn"
+                    type="number"
+                    value={settings.default_warning_radius_m}
+                    onChange={(e) => setSettings((s) => ({ ...s, default_warning_radius_m: Number(e.target.value) }))}
+                    className="font-mono min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="g-crit" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Critical Range (m)
+                  </label>
+                  <input
+                    id="g-crit"
+                    type="number"
+                    value={settings.critical_alert_radius_m}
+                    onChange={(e) => setSettings((s) => ({ ...s, critical_alert_radius_m: Number(e.target.value) }))}
+                    className="font-mono min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="min-h-11 cursor-pointer rounded-xl bg-blue-600 px-5 text-xs font-bold text-white hover:bg-blue-700"
+              >
+                Save Global Settings
+              </button>
+            </form>
+          </div>
+        </section>
+      )}
+
+      <AdminDeleteDialog
+        pothole={deleteTarget}
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </main>
+  );
+}

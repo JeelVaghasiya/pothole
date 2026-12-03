@@ -100,6 +100,21 @@ function createDraftDivIcon() {
   });
 }
 
+function createDestinationDivIcon() {
+  return L.divIcon({
+    className: 'roadkavach-dest-marker',
+    iconSize: [36, 36],
+    iconAnchor: [18, 34],
+    html: `
+      <div style="display:flex;flex-direction:column;align-items:center;">
+        <div style="width:28px;height:28px;border-radius:9999px 9999px 9999px 0;transform:rotate(-45deg);background:#059669;border:3px solid #ffffff;box-shadow:0 8px 20px rgba(5,150,105,0.45);display:flex;align-items:center;justify-content:center;">
+          <div style="width:8px;height:8px;border-radius:9999px;background:#ffffff;transform:rotate(45deg);"></div>
+        </div>
+      </div>
+    `,
+  });
+}
+
 export default function LeafletMap({
   center = [23.0225, 72.5714],
   zoom = 15,
@@ -114,6 +129,8 @@ export default function LeafletMap({
   draftPin = null,
   onMapClick = null,
   onDraftDragEnd = null,
+  destination = null,
+  show100mRing = false,
   flyToTarget = null,
   accidentMarkers = [],
   className = '',
@@ -124,8 +141,10 @@ export default function LeafletMap({
   const potholeLayerRef = useRef(null);
   const userLayerRef = useRef(null);
   const draftLayerRef = useRef(null);
+  const destLayerRef = useRef(null);
   const accidentLayerRef = useRef(null);
   const routeLineRef = useRef(null);
+  const navLineRef = useRef(null);
   const interactiveClickRef = useRef(onMapClick);
   const interactiveModeRef = useRef(interactiveAddMode);
 
@@ -155,6 +174,7 @@ export default function LeafletMap({
     const potholeLayer = L.layerGroup().addTo(map);
     const userLayer = L.layerGroup().addTo(map);
     const draftLayer = L.layerGroup().addTo(map);
+    const destLayer = L.layerGroup().addTo(map);
     const accidentLayer = L.layerGroup().addTo(map);
 
     map.on('click', (e) => {
@@ -171,6 +191,7 @@ export default function LeafletMap({
     potholeLayerRef.current = potholeLayer;
     userLayerRef.current = userLayer;
     draftLayerRef.current = draftLayer;
+    destLayerRef.current = destLayer;
     accidentLayerRef.current = accidentLayer;
 
     return () => {
@@ -283,6 +304,20 @@ export default function LeafletMap({
 
     if (!userLocation || userLocation.lat == null || userLocation.lng == null) return;
 
+    if (show100mRing) {
+      L.circle([userLocation.lat, userLocation.lng], {
+        radius: 100,
+        color: '#0284c7',
+        weight: 1.5,
+        dashArray: '4 4',
+        fillColor: '#38bdf8',
+        fillOpacity: 0.08,
+        interactive: false,
+      })
+        .bindTooltip('100m Pothole Detection Range', { direction: 'bottom' })
+        .addTo(layer);
+    }
+
     if (userLocation.accuracy && userLocation.accuracy < 400) {
       L.circle([userLocation.lat, userLocation.lng], {
         radius: Math.max(userLocation.accuracy, 15),
@@ -348,7 +383,42 @@ export default function LeafletMap({
     marker.addTo(layer);
   }, [draftPin, onDraftDragEnd]);
 
-  // Render accident markers (Admin monitor)
+  // Render destination marker & active navigation path
+  useEffect(() => {
+    const layer = destLayerRef.current;
+    const map = mapRef.current;
+    if (!layer || !map) return;
+    layer.clearLayers();
+    if (navLineRef.current) {
+      map.removeLayer(navLineRef.current);
+      navLineRef.current = null;
+    }
+
+    if (!destination || destination.lat == null || destination.lng == null) return;
+
+    L.marker([destination.lat, destination.lng], {
+      icon: createDestinationDivIcon(),
+      zIndexOffset: 620,
+    })
+      .bindTooltip(destination.label || 'Selected Destination', { direction: 'top', offset: [0, -32] })
+      .addTo(layer);
+
+    if (userLocation && userLocation.lat != null && userLocation.lng != null) {
+      navLineRef.current = L.polyline(
+        [
+          [userLocation.lat, userLocation.lng],
+          [destination.lat, destination.lng],
+        ],
+        {
+          color: '#2563eb',
+          weight: 5,
+          opacity: 0.85,
+        }
+      ).addTo(map);
+    }
+  }, [destination, userLocation]);
+
+  // Render accident markers (Admin / Emergency monitor)
   useEffect(() => {
     const layer = accidentLayerRef.current;
     if (!layer) return;

@@ -180,39 +180,42 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
     return true;
   }, []);
 
-  // Route Drive Simulation toward active potholes (for desktop/testing)
+  // Route Drive Simulation toward selected destination or active potholes
   const startSimulation = useCallback(
-    (potholes = []) => {
+    (potholes = [], customDestination = null) => {
       if (simTimerRef.current) clearInterval(simTimerRef.current);
 
       const startLat = location.lat;
       const startLng = location.lng;
       const active = potholes.filter((p) => p.status !== 'resolved');
 
-      let targetPothole = active[0];
-      if (active.length > 0) {
-        targetPothole = [...active].sort(
-          (a, b) =>
-            haversineDistanceMeters(startLat, startLng, a.latitude, a.longitude) -
-            haversineDistanceMeters(startLat, startLng, b.latitude, b.longitude)
-        )[0];
-      }
-
-      // Build smooth path starting ~280m away from target pothole and driving past it
       let origin = { lat: startLat, lng: startLng };
       let destination;
 
-      if (targetPothole) {
-        const dist = haversineDistanceMeters(startLat, startLng, targetPothole.latitude, targetPothole.longitude);
-        const bearingToTarget =
-          dist > 15 ? calculateBearing(startLat, startLng, targetPothole.latitude, targetPothole.longitude) : 25;
-
-        if (dist > 600 || dist < 40) {
-          origin = offsetCoordinate(targetPothole.latitude, targetPothole.longitude, 310, (bearingToTarget + 180) % 360);
-        }
-        destination = offsetCoordinate(targetPothole.latitude, targetPothole.longitude, 180, bearingToTarget);
+      if (customDestination && customDestination.lat != null && customDestination.lng != null) {
+        destination = { lat: customDestination.lat, lng: customDestination.lng };
       } else {
-        destination = offsetCoordinate(startLat, startLng, 450, 22);
+        let targetPothole = active[0];
+        if (active.length > 0) {
+          targetPothole = [...active].sort(
+            (a, b) =>
+              haversineDistanceMeters(startLat, startLng, a.latitude, a.longitude) -
+              haversineDistanceMeters(startLat, startLng, b.latitude, b.longitude)
+          )[0];
+        }
+
+        if (targetPothole) {
+          const dist = haversineDistanceMeters(startLat, startLng, targetPothole.latitude, targetPothole.longitude);
+          const bearingToTarget =
+            dist > 15 ? calculateBearing(startLat, startLng, targetPothole.latitude, targetPothole.longitude) : 25;
+
+          if (dist > 600 || dist < 40) {
+            origin = offsetCoordinate(targetPothole.latitude, targetPothole.longitude, 310, (bearingToTarget + 180) % 360);
+          }
+          destination = offsetCoordinate(targetPothole.latitude, targetPothole.longitude, 180, bearingToTarget);
+        } else {
+          destination = offsetCoordinate(startLat, startLng, 450, 22);
+        }
       }
 
       const steps = 65;

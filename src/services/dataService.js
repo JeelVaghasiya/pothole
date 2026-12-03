@@ -2,25 +2,27 @@ import { supabase, isSupabaseConfigured, getOrCreateDeviceId } from '../lib/supa
 import { offsetCoordinate } from '../lib/geo';
 
 const STORAGE_KEYS = {
-  potholes: 'roadpulse_potholes_v1',
-  accidents: 'roadpulse_accidents_v1',
-  contact: 'roadpulse_emergency_contact_v1',
-  settings: 'roadpulse_system_settings_v1',
+  potholes: 'roadkavach_potholes_v2',
+  accidents: 'roadkavach_accidents_v2',
+  contact: 'roadkavach_emergency_contact_v2',
+  settings: 'roadkavach_system_settings_v2',
+  session: 'roadkavach_user_session_v2',
+  shieldLinks: 'roadkavach_shield_links_v2',
 };
 
-export const DEFAULT_COORDS = { lat: 23.0225, lng: 72.5714 }; // Ahmedabad / customizable via GPS
+export const DEFAULT_COORDS = { lat: 23.0225, lng: 72.5714 };
 
 export const DEFAULT_SETTINGS = {
   default_warning_radius_m: 280,
-  critical_alert_radius_m: 90,
+  critical_alert_radius_m: 100,
   default_speed_limit_kmh: 25,
   accident_g_threshold: 3.2,
   enable_voice_alerts: true,
 };
 
 export const DEFAULT_CONTACT = {
-  driver_name: 'Alex Driver',
-  primary_name: 'Emergency Contact',
+  driver_name: 'Aarav Patel',
+  primary_name: 'Priya Patel',
   primary_phone: '+91 98765 43210',
   primary_relation: 'Family',
   primary_email: '',
@@ -36,7 +38,7 @@ function createSeedPotholes(centerLat = DEFAULT_COORDS.lat, centerLng = DEFAULT_
       title: 'Deep Asphalt Crater — Ashram Rd',
       road_name: 'Ashram Road (Northbound)',
       bearing: 18,
-      dist: 170,
+      dist: 85,
       severity: 'critical',
       status: 'active',
       recommended_speed_kmh: 15,
@@ -44,13 +46,15 @@ function createSeedPotholes(centerLat = DEFAULT_COORDS.lat, centerLng = DEFAULT_
       diameter_cm: 92,
       lane_info: 'Left & Center Lane',
       warning_radius_m: 320,
-      description: 'Severe sunken crater causing sudden braking. Sharp edge on outer lane.',
+      source_type: 'driver_complaint',
+      reporter_name: 'Aarav Patel',
+      description: 'Severe sunken crater inside 100m urban junction causing sudden braking.',
     },
     {
       title: 'Utility Trench Collapse',
       road_name: 'CG Road Junction',
       bearing: 42,
-      dist: 360,
+      dist: 260,
       severity: 'severe',
       status: 'verified',
       recommended_speed_kmh: 20,
@@ -58,13 +62,15 @@ function createSeedPotholes(centerLat = DEFAULT_COORDS.lat, centerLng = DEFAULT_
       diameter_cm: 68,
       lane_info: 'Right Lane',
       warning_radius_m: 280,
+      source_type: 'driver_complaint',
+      reporter_name: 'Rohan Mehta',
       description: 'Unpatched stormwater trench depression across right turning lane.',
     },
     {
       title: 'Clustered Surface Breakup',
       road_name: 'Riverfront West Promenade',
       bearing: 110,
-      dist: 240,
+      dist: 210,
       severity: 'moderate',
       status: 'active',
       recommended_speed_kmh: 30,
@@ -72,6 +78,8 @@ function createSeedPotholes(centerLat = DEFAULT_COORDS.lat, centerLng = DEFAULT_
       diameter_cm: 48,
       lane_info: 'Center Lane',
       warning_radius_m: 240,
+      source_type: 'admin_entry',
+      reporter_name: 'Civic Inspection',
       description: 'Multiple shallow potholes in a 12-meter stretch.',
     },
     {
@@ -86,6 +94,8 @@ function createSeedPotholes(centerLat = DEFAULT_COORDS.lat, centerLng = DEFAULT_
       diameter_cm: 55,
       lane_info: 'All Lanes',
       warning_radius_m: 300,
+      source_type: 'driver_complaint',
+      reporter_name: 'Sneha Shah',
       description: 'Exposed steel joint and broken concrete lip before bridge deck.',
     },
     {
@@ -100,6 +110,8 @@ function createSeedPotholes(centerLat = DEFAULT_COORDS.lat, centerLng = DEFAULT_
       diameter_cm: 28,
       lane_info: 'Shoulder',
       warning_radius_m: 180,
+      source_type: 'driver_complaint',
+      reporter_name: 'Kiran Verma',
       description: 'Cold-mix patch completed by road maintenance crew.',
     },
   ];
@@ -120,9 +132,12 @@ function createSeedPotholes(centerLat = DEFAULT_COORDS.lat, centerLng = DEFAULT_
       diameter_cm: tpl.diameter_cm,
       lane_info: tpl.lane_info,
       warning_radius_m: tpl.warning_radius_m,
+      source_type: tpl.source_type,
+      reporter_name: tpl.reporter_name,
+      reporter_phone: '',
       description: tpl.description,
       photo_url: '',
-      reported_by: 'admin',
+      reported_by: tpl.source_type === 'driver_complaint' ? 'driver' : 'admin',
       hit_count: idx === 0 ? 14 : idx === 1 ? 8 : 3,
       created_at: now,
       updated_at: now,
@@ -143,7 +158,7 @@ function readLocal(key, fallback) {
 function writeLocal(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-    window.dispatchEvent(new CustomEvent('roadpulse-storage-sync', { detail: { key } }));
+    window.dispatchEvent(new CustomEvent('roadkavach-storage-sync', { detail: { key } }));
   } catch {
     // Ignore storage quota errors
   }
@@ -157,7 +172,132 @@ function ensureLocalPotholesInitialized() {
   return seeded;
 }
 
-// ---------------- POTHOLES API ----------------
+export function generateVerificationCode() {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+// ---------------- ROLE AUTH & PROFILE ----------------
+
+export function getSavedUserSession() {
+  return readLocal(STORAGE_KEYS.session, null);
+}
+
+export async function signUpOrSignInRole({
+  mode = 'signup', // signup | signin | demo
+  role, // driver | gov_admin | emergency_services
+  full_name,
+  email,
+  phone,
+  vehicle_info = '',
+  blood_group = '',
+  station_name = '',
+  location_sharing_enabled = true,
+  sms_permission_enabled = true,
+}) {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const accountKey = cleanEmail || `${role}-${(phone || 'demo').replace(/\D/g, '') || getOrCreateDeviceId()}`;
+
+  const profile = {
+    account_key: accountKey,
+    role,
+    full_name: (full_name || '').trim() || (role === 'driver' ? 'Aarav Patel' : role === 'gov_admin' ? 'Gov Road Officer' : 'EMS Unit 108'),
+    email: cleanEmail,
+    phone: (phone || '').trim() || '+91 98765 43210',
+    vehicle_info: (vehicle_info || '').trim(),
+    blood_group: (blood_group || '').trim(),
+    station_name: (station_name || '').trim() || (role === 'emergency_services' ? 'Central EMS Station 108' : ''),
+    location_sharing_enabled: Boolean(location_sharing_enabled),
+    sms_permission_enabled: Boolean(sms_permission_enabled),
+    mode,
+    signed_in_at: new Date().toISOString(),
+  };
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data: existing } = await supabase
+        .from('user_profiles')
+        .select('*')
+        .eq('account_key', accountKey)
+        .maybeSingle();
+
+      if (mode === 'signin' && existing) {
+        const merged = { ...existing, role, signed_in_at: new Date().toISOString() };
+        writeLocal(STORAGE_KEYS.session, merged);
+        return merged;
+      }
+
+      const { data, error } = await supabase
+        .from('user_profiles')
+        .upsert(
+          {
+            account_key: profile.account_key,
+            role: profile.role,
+            full_name: profile.full_name,
+            email: profile.email,
+            phone: profile.phone,
+            vehicle_info: profile.vehicle_info,
+            blood_group: profile.blood_group,
+            station_name: profile.station_name,
+            location_sharing_enabled: profile.location_sharing_enabled,
+            sms_permission_enabled: profile.sms_permission_enabled,
+          },
+          { onConflict: 'account_key' }
+        )
+        .select()
+        .single();
+
+      if (!error && data) {
+        const sessionObj = { ...data, signed_in_at: new Date().toISOString() };
+        writeLocal(STORAGE_KEYS.session, sessionObj);
+        return sessionObj;
+      }
+    } catch {
+      // Fall back cleanly to local session storage
+    }
+  }
+
+  writeLocal(STORAGE_KEYS.session, profile);
+  return profile;
+}
+
+export async function updateCurrentUserProfile(updates) {
+  const current = getSavedUserSession() || {};
+  const merged = { ...current, ...updates, updated_at: new Date().toISOString() };
+  writeLocal(STORAGE_KEYS.session, merged);
+
+  if (isSupabaseConfigured && supabase && merged.account_key) {
+    try {
+      await supabase
+        .from('user_profiles')
+        .upsert(
+          {
+            account_key: merged.account_key,
+            role: merged.role || 'driver',
+            full_name: merged.full_name || 'Driver',
+            email: merged.email || '',
+            phone: merged.phone || '',
+            vehicle_info: merged.vehicle_info || '',
+            blood_group: merged.blood_group || '',
+            station_name: merged.station_name || '',
+            location_sharing_enabled: Boolean(merged.location_sharing_enabled),
+            sms_permission_enabled: Boolean(merged.sms_permission_enabled),
+          },
+          { onConflict: 'account_key' }
+        );
+    } catch {
+      // Keep local update if offline
+    }
+  }
+
+  return merged;
+}
+
+export function signOutUserSession() {
+  localStorage.removeItem(STORAGE_KEYS.session);
+  window.dispatchEvent(new CustomEvent('roadkavach-storage-sync', { detail: { key: STORAGE_KEYS.session } }));
+}
+
+// ---------------- POTHOLES & COMPLAINTS API ----------------
 
 export async function fetchPotholes() {
   if (isSupabaseConfigured && supabase) {
@@ -187,6 +327,9 @@ export async function createPothole(payload) {
     description: payload.description || '',
     photo_url: payload.photo_url || '',
     reported_by: payload.reported_by || 'admin',
+    source_type: payload.source_type || 'admin_entry',
+    reporter_name: payload.reporter_name || '',
+    reporter_phone: payload.reporter_phone || '',
   };
 
   if (isSupabaseConfigured && supabase) {
@@ -267,7 +410,7 @@ export async function seedPotholesAroundLocation(lat, lng) {
   return newSeeds;
 }
 
-// ---------------- ACCIDENT / SOS API ----------------
+// ---------------- ACCIDENT / SOS / VERIFICATION CODE API ----------------
 
 export async function fetchAccidents() {
   if (isSupabaseConfigured && supabase) {
@@ -282,6 +425,7 @@ export async function fetchAccidents() {
 }
 
 export async function reportAccident(payload) {
+  const verificationCode = payload.verification_code || generateVerificationCode();
   const recordPayload = {
     latitude: Number(payload.latitude),
     longitude: Number(payload.longitude),
@@ -292,8 +436,12 @@ export async function reportAccident(payload) {
     emergency_contact_name: payload.emergency_contact_name || 'Emergency Contact',
     emergency_contact_phone: payload.emergency_contact_phone || '112',
     emergency_contact_email: payload.emergency_contact_email || '',
-    driver_name: payload.driver_name || 'RoadPulse Driver',
+    driver_name: payload.driver_name || 'RoadKavach Driver',
     dispatch_notes: payload.dispatch_notes || '',
+    verification_code: verificationCode,
+    shield_verified: Boolean(payload.shield_verified),
+    emergency_requested: payload.emergency_requested ?? true,
+    assigned_unit: payload.assigned_unit || '',
   };
 
   let savedRecord = null;
@@ -310,6 +458,7 @@ export async function reportAccident(payload) {
           ? crypto.randomUUID()
           : `acc-${Date.now()}`,
       ...recordPayload,
+      shield_verified_at: null,
       triggered_at: now,
       updated_at: now,
     };
@@ -317,7 +466,6 @@ export async function reportAccident(payload) {
     writeLocal(STORAGE_KEYS.accidents, [savedRecord, ...current]);
   }
 
-  // Optional webhook dispatch if configured via Vite env
   const webhookUrl = import.meta.env.VITE_SOS_WEBHOOK_URL?.trim();
   if (webhookUrl) {
     try {
@@ -325,13 +473,13 @@ export async function reportAccident(payload) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          event: 'ROADPULSE_ACCIDENT_SOS',
+          event: 'ROADKAVACH_ACCIDENT_SOS',
           ...savedRecord,
           google_maps_url: `https://maps.google.com/?q=${savedRecord.latitude},${savedRecord.longitude}`,
         }),
       });
     } catch {
-      // Do not fail SOS logging if webhook endpoint is unreachable
+      // Ignore unreachable webhook
     }
   }
 
@@ -362,6 +510,102 @@ export async function updateAccidentStatus(id, updates) {
   });
   writeLocal(STORAGE_KEYS.accidents, next);
   return updated;
+}
+
+/**
+ * Shield Verification: emergency contact enters unique code to share incident location with Emergency Services.
+ */
+export async function verifyShieldIncidentCode(code, customCoords = null) {
+  const cleanCode = String(code || '').trim();
+  if (!cleanCode) throw new Error('Enter the verification code received on your emergency contact alert.');
+
+  const events = await fetchAccidents();
+  const match = events.find(
+    (ev) =>
+      String(ev.verification_code).trim() === cleanCode &&
+      ev.status !== 'resolved' &&
+      ev.status !== 'false_alarm'
+  );
+
+  if (!match) {
+    throw new Error('Invalid or expired verification code. Check active incident code and try again.');
+  }
+
+  const updates = {
+    shield_verified: true,
+    shield_verified_at: new Date().toISOString(),
+    emergency_requested: true,
+    status: match.status === 'active_sos' ? 'acknowledged' : match.status,
+    ...(customCoords?.lat != null && customCoords?.lng != null
+      ? { latitude: Number(customCoords.lat), longitude: Number(customCoords.lng) }
+      : {}),
+    dispatch_notes: `${match.dispatch_notes ? `${match.dispatch_notes} | ` : ''}Shield code ${cleanCode} verified — location shared with nearby Emergency Services.`,
+  };
+
+  return updateAccidentStatus(match.id, updates);
+}
+
+/**
+ * Emergency Services Uber/Ola-style PIN verification before accepting dispatch.
+ */
+export async function verifyEmergencyDispatchPin(accidentId, enteredPin, unitName = 'EMS Rapid Unit 108') {
+  const events = await fetchAccidents();
+  const target = events.find((e) => e.id === accidentId);
+  if (!target) throw new Error('Incident not found.');
+  if (String(target.verification_code).trim() !== String(enteredPin || '').trim()) {
+    throw new Error('Verification PIN mismatch. Ask emergency contact / Shield for the 4-digit incident code.');
+  }
+  return updateAccidentStatus(accidentId, {
+    status: 'dispatched',
+    assigned_unit: unitName,
+    emergency_requested: true,
+    dispatch_notes: `${target.dispatch_notes ? `${target.dispatch_notes} | ` : ''}PIN verified by ${unitName} — Ambulance/Rescue en route.`,
+  });
+}
+
+// ---------------- SHIELD MUTUAL LINKS ----------------
+
+export async function fetchShieldLinks() {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('shield_links')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && data) return data;
+    } catch {
+      // Fallback to local
+    }
+  }
+  return readLocal(STORAGE_KEYS.shieldLinks, []);
+}
+
+export async function saveShieldLink(link) {
+  const deviceId = getOrCreateDeviceId();
+  const payload = {
+    owner_device_id: deviceId,
+    owner_name: (link.owner_name || 'Driver').trim(),
+    owner_phone: (link.owner_phone || '').trim(),
+    contact_name: (link.contact_name || '').trim(),
+    contact_phone: (link.contact_phone || '').trim(),
+    shared_lat: link.shared_lat != null && link.shared_lat !== '' ? Number(link.shared_lat) : null,
+    shared_lng: link.shared_lng != null && link.shared_lng !== '' ? Number(link.shared_lng) : null,
+    mutual_confirmed: true,
+  };
+
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('shield_links').insert([payload]).select().single();
+    if (!error && data) return data;
+  }
+
+  const record = {
+    id: `sh-${Date.now()}`,
+    ...payload,
+    created_at: new Date().toISOString(),
+  };
+  const current = readLocal(STORAGE_KEYS.shieldLinks, []);
+  writeLocal(STORAGE_KEYS.shieldLinks, [record, ...current]);
+  return record;
 }
 
 // ---------------- EMERGENCY CONTACT API ----------------
@@ -461,10 +705,10 @@ export function subscribeToPotholes(onChange) {
     if (e.detail?.key === STORAGE_KEYS.potholes) onChange();
   };
   window.addEventListener('storage', handleStorage);
-  window.addEventListener('roadpulse-storage-sync', handleCustom);
+  window.addEventListener('roadkavach-storage-sync', handleCustom);
   return () => {
     window.removeEventListener('storage', handleStorage);
-    window.removeEventListener('roadpulse-storage-sync', handleCustom);
+    window.removeEventListener('roadkavach-storage-sync', handleCustom);
   };
 }
 
@@ -488,9 +732,9 @@ export function subscribeToAccidents(onChange) {
     if (e.detail?.key === STORAGE_KEYS.accidents) onChange();
   };
   window.addEventListener('storage', handleStorage);
-  window.addEventListener('roadpulse-storage-sync', handleCustom);
+  window.addEventListener('roadkavach-storage-sync', handleCustom);
   return () => {
     window.removeEventListener('storage', handleStorage);
-    window.removeEventListener('roadpulse-storage-sync', handleCustom);
+    window.removeEventListener('roadkavach-storage-sync', handleCustom);
   };
 }

@@ -518,7 +518,7 @@ export default function AdminPage() {
               <Lock className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-xl font-bold">RoadPulse Ops Console</h1>
+              <h1 className="text-xl font-bold">RoadKavachIndia Gov Ops Console</h1>
               <p className="text-xs text-slate-400">Private link-only administration portal</p>
             </div>
           </div>
@@ -640,7 +640,7 @@ export default function AdminPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-bold leading-tight text-slate-900">
-                  RoadPulse Command Center
+                  RoadKavachIndia Command Center
                 </h1>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${

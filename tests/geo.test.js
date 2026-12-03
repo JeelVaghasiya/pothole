@@ -8,7 +8,7 @@ import {
   offsetCoordinate,
 } from '../src/lib/geo';
 
-describe('RoadPulse Geo & Hazard Evaluation Engine', () => {
+describe('RoadKavachIndia Geo, 100m Proximity & Hazard Engine', () => {
   it('computes accurate Haversine distances and offset coordinates', () => {
     const origin = { lat: 23.0225, lng: 72.5714 };
     const pointNorth = offsetCoordinate(origin.lat, origin.lng, 250, 0);
@@ -24,18 +24,30 @@ describe('RoadPulse Geo & Hazard Evaluation Engine', () => {
     expect(angularDifference(355, 5)).toBe(10);
   });
 
-  it('flags active potholes ahead in driving cone and ignores behind or resolved ones', () => {
+  it('tracks potholes within 100m range and surrounding area while ignoring resolved ones', () => {
     const origin = { lat: 23.0225, lng: 72.5714 };
-    const ahead = offsetCoordinate(origin.lat, origin.lng, 180, 10);
+    const within100 = offsetCoordinate(origin.lat, origin.lng, 75, 10);
+    const ahead200 = offsetCoordinate(origin.lat, origin.lng, 180, 10);
     const behind = offsetCoordinate(origin.lat, origin.lng, 160, 180);
 
     const potholes = [
       {
+        id: 'p-100m',
+        title: 'Within 100m Hazard',
+        road_name: 'Main St',
+        latitude: within100.lat,
+        longitude: within100.lng,
+        severity: 'critical',
+        status: 'active',
+        recommended_speed_kmh: 15,
+        warning_radius_m: 300,
+      },
+      {
         id: 'p-ahead',
         title: 'Ahead Hazard',
         road_name: 'Main St',
-        latitude: ahead.lat,
-        longitude: ahead.lng,
+        latitude: ahead200.lat,
+        longitude: ahead200.lng,
         severity: 'severe',
         status: 'active',
         recommended_speed_kmh: 20,
@@ -47,17 +59,17 @@ describe('RoadPulse Geo & Hazard Evaluation Engine', () => {
         road_name: 'Main St',
         latitude: behind.lat,
         longitude: behind.lng,
-        severity: 'critical',
+        severity: 'severe',
         status: 'active',
-        recommended_speed_kmh: 15,
+        recommended_speed_kmh: 20,
         warning_radius_m: 300,
       },
       {
         id: 'p-resolved',
         title: 'Repaired Hazard',
         road_name: 'Main St',
-        latitude: ahead.lat,
-        longitude: ahead.lng,
+        latitude: within100.lat,
+        longitude: within100.lng,
         severity: 'critical',
         status: 'resolved',
         recommended_speed_kmh: 15,
@@ -72,19 +84,20 @@ describe('RoadPulse Geo & Hazard Evaluation Engine', () => {
       speedKmh: 45,
       potholes,
     });
-    expect(fastEval.hazardsInRange).toHaveLength(1);
-    expect(fastEval.primaryHazard.id).toBe('p-ahead');
+    expect(fastEval.within100m).toHaveLength(1);
+    expect(fastEval.surroundingCount).toBe(3);
+    expect(fastEval.hazardsInRange).toHaveLength(2);
+    expect(fastEval.primaryHazard.id).toBe('p-100m');
     expect(fastEval.shouldReduceSpeed).toBe(true);
 
-    const slowEval = evaluateHazardsAhead({
+    const parkedEval = evaluateHazardsAhead({
       userLat: origin.lat,
       userLng: origin.lng,
       heading: 5,
-      speedKmh: 15,
+      speedKmh: 0,
       potholes,
     });
-    expect(slowEval.hazardsInRange).toHaveLength(1);
-    expect(slowEval.shouldReduceSpeed).toBe(false);
+    expect(parkedEval.shouldReduceSpeed).toBe(false);
   });
 
   it('formats distances cleanly in meters and kilometers', () => {

@@ -95,12 +95,13 @@ export default function AccidentSosDialog({
   const lng = accidentContext?.lng?.toFixed(6) ?? '0.000000';
   const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
   const cleanPhone = (contact?.primary_phone || '').replace(/[^\d+]/g, '');
+  const pinCode = dispatchedRecord?.verification_code || '----';
   const smsBody = encodeURIComponent(
-    `EMERGENCY SOS from ${contact?.driver_name || 'RoadPulse Driver'}: Possible vehicle accident detected (${accidentContext?.impactGForce || 0}G impact at ${accidentContext?.speedBeforeKmh || 0} km/h). Live GPS: ${mapsUrl}`
+    `EMERGENCY SOS from ${contact?.driver_name || 'RoadKavachIndia Driver'}: Possible vehicle accident detected (${accidentContext?.impactGForce || 0}G impact at ${accidentContext?.speedBeforeKmh || 0} km/h). Verification Code for Shield: ${pinCode}. Live GPS: ${mapsUrl}`
   );
 
   const handleCopySos = async () => {
-    const text = `EMERGENCY SOS - ${contact?.driver_name || 'Driver'}\nImpact: ${accidentContext?.impactGForce || 0}G\nCoordinates: ${lat}, ${lng}\nMap: ${mapsUrl}`;
+    const text = `EMERGENCY SOS - ${contact?.driver_name || 'Driver'}\nVerification Code: ${pinCode}\nImpact: ${accidentContext?.impactGForce || 0}G\nCoordinates: ${lat}, ${lng}\nMap: ${mapsUrl}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -217,8 +218,18 @@ export default function AccidentSosDialog({
           {phase === 'dispatched' && (
             <div className="space-y-3">
               <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
-                Incident logged{dispatchedRecord?.id ? ` (#${String(dispatchedRecord.id).slice(0, 8)})` : ''} with
-                live coordinates and dispatched to the admin safety feed &amp; emergency contact actions below.
+                <p>
+                  Incident logged{dispatchedRecord?.id ? ` (#${String(dispatchedRecord.id).slice(0, 8)})` : ''} with
+                  live coordinates and shared with Emergency Services.
+                </p>
+                <div className="mt-2 flex items-center justify-between rounded-xl bg-slate-950/70 px-3 py-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                    Shield / EMS Verification Code:
+                  </span>
+                  <span className="font-mono text-lg font-extrabold tracking-widest text-amber-300">
+                    {pinCode}
+                  </span>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

@@ -90,8 +90,10 @@ dialog {
   padding: 0;
   border: 0;
   background: transparent;
-  max-width: min(94vw, 38rem);
-  max-height: 90dvh;
+  width: min(calc(100vw - 1.5rem), 38rem);
+  max-width: min(calc(100vw - 1.5rem), 38rem);
+  max-height: 88dvh;
+  overflow-y: auto;
   color: inherit;
 }
 

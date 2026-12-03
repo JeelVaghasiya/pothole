@@ -107,41 +107,57 @@ export function evaluateHazardsAhead({
   speedKmh,
   potholes,
   defaultWarningRadiusM = 280,
-  criticalAlertRadiusM = 90,
+  criticalAlertRadiusM = 100,
 }) {
   if (userLat == null || userLng == null || !Array.isArray(potholes)) {
-    return { hazardsInRange: [], primaryHazard: null, shouldReduceSpeed: false };
+    return {
+      hazardsInRange: [],
+      within100m: [],
+      surroundingCount: 0,
+      primaryHazard: null,
+      shouldReduceSpeed: false,
+    };
   }
 
   const activePotholes = potholes.filter((p) => p.status !== 'resolved');
   const hasHeading = Number.isFinite(heading) && speedKmh > 3;
 
-  const evaluated = activePotholes
-    .map((p) => {
-      const distanceM = haversineDistanceMeters(userLat, userLng, p.latitude, p.longitude);
-      const bearingDeg = calculateBearing(userLat, userLng, p.latitude, p.longitude);
-      const radiusM = p.warning_radius_m || defaultWarningRadiusM;
-      const angleDiff = hasHeading ? angularDifference(heading, bearingDeg) : 0;
+  const withDistance = activePotholes.map((p) => {
+    const distanceM = haversineDistanceMeters(userLat, userLng, p.latitude, p.longitude);
+    const bearingDeg = calculateBearing(userLat, userLng, p.latitude, p.longitude);
+    const radiusM = p.warning_radius_m || defaultWarningRadiusM;
+    const angleDiff = hasHeading ? angularDifference(heading, bearingDeg) : 0;
 
-      // Consider ahead if moving and within +/- 75 deg cone, or stationary/very close (< 85m)
-      const isInWay = !hasHeading || angleDiff <= 75 || distanceM <= 85;
-      const inRange = distanceM <= radiusM && isInWay;
-      const isCriticalClose = distanceM <= Math.min(criticalAlertRadiusM, radiusM * 0.45) && isInWay;
-      const recommendedSpeed = p.recommended_speed_kmh || SEVERITY_META[p.severity]?.defaultSpeed || 25;
-      const overSpeed = speedKmh > recommendedSpeed;
+    const isWithin100m = distanceM <= 100;
+    const isInSurroundingArea = distanceM <= 2500;
+    const isInWay = !hasHeading || angleDiff <= 75 || distanceM <= 100;
+    const inRange = distanceM <= radiusM && isInWay;
+    const isCriticalClose = distanceM <= Math.min(criticalAlertRadiusM, radiusM * 0.45) && isInWay;
+    const recommendedSpeed = p.recommended_speed_kmh || SEVERITY_META[p.severity]?.defaultSpeed || 25;
+    const overSpeed = speedKmh > recommendedSpeed;
 
-      return {
-        ...p,
-        distanceM,
-        bearingDeg,
-        angleDiff,
-        isInWay,
-        inRange,
-        isCriticalClose,
-        recommendedSpeed,
-        overSpeed,
-      };
-    })
+    return {
+      ...p,
+      distanceM,
+      bearingDeg,
+      angleDiff,
+      isWithin100m,
+      isInSurroundingArea,
+      isInWay,
+      inRange,
+      isCriticalClose,
+      recommendedSpeed,
+      overSpeed,
+    };
+  });
+
+  const within100m = withDistance
+    .filter((item) => item.isWithin100m)
+    .sort((a, b) => a.distanceM - b.distanceM);
+
+  const surroundingCount = withDistance.filter((item) => item.isInSurroundingArea).length;
+
+  const evaluated = withDistance
     .filter((item) => item.inRange)
     .sort((a, b) => a.distanceM - b.distanceM);
 
@@ -155,6 +171,8 @@ export function evaluateHazardsAhead({
 
   return {
     hazardsInRange: evaluated,
+    within100m,
+    surroundingCount,
     primaryHazard,
     shouldReduceSpeed,
   };
