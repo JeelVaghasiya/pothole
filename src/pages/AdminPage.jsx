@@ -44,6 +44,7 @@ import {
   getSystemSettings,
   loginUnified,
   saveSystemSettings,
+  startBackgroundSync,
   subscribeToAccidents,
   subscribeToPotholes,
   subscribeToUserProfiles,
@@ -170,6 +171,21 @@ export default function AdminPage() {
     }
   }, [pushToast]);
 
+  const syncLive = useCallback(async () => {
+    try {
+      const [ph, acc, usr] = await Promise.all([
+        fetchPotholes(),
+        fetchAccidents(),
+        fetchAllUsers(),
+      ]);
+      setPotholes(ph);
+      setAccidents(acc);
+      setUsers(usr);
+    } catch {
+      // Transient background sync errors ignored quietly
+    }
+  }, []);
+
   useEffect(() => {
     if (!authorized) return;
     refreshAll();
@@ -182,12 +198,14 @@ export default function AdminPage() {
     const unsubUsers = subscribeToUserProfiles(() => {
       fetchAllUsers().then(setUsers).catch(() => {});
     });
+    const stopBgSync = startBackgroundSync(syncLive, 10000);
     return () => {
       unsubPotholes();
       unsubAccidents();
       unsubUsers();
+      stopBgSync();
     };
-  }, [authorized, refreshAll]);
+  }, [authorized, refreshAll, syncLive]);
 
   useEffect(() => {
     if (!authorized || !rootRef.current) return;

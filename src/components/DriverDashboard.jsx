@@ -55,8 +55,10 @@ import {
   reportAccident,
   saveEmergencyContact,
   saveShieldLink,
+  startBackgroundSync,
   subscribeToAccidents,
   subscribeToPotholes,
+  subscribeToShieldLinks,
   updateAccidentStatus,
   updateCurrentUserProfile,
 } from '../services/dataService';
@@ -200,15 +202,36 @@ export default function DriverDashboard({
     });
   }, [session?.account_key, session?.full_name, session?.phone, session?.vehicle_info, session?.blood_group]);
 
+  const syncLiveFeeds = useCallback(async () => {
+    try {
+      const [ph, acc, links, incomingLinks] = await Promise.all([
+        fetchPotholes(),
+        fetchAccidents(),
+        fetchShieldLinks(session?.account_key),
+        fetchIncomingShieldLinks(session?.phone),
+      ]);
+      setPotholes(ph);
+      setAccidents(acc);
+      setShieldLinks(links);
+      setIncomingShieldLinks(incomingLinks);
+    } catch {
+      // Transient network errors handled silently during background poll
+    }
+  }, [session?.account_key, session?.phone]);
+
   useEffect(() => {
     loadAll();
     const unsubPh = subscribeToPotholes(() => fetchPotholes().then(setPotholes).catch(() => {}));
     const unsubAcc = subscribeToAccidents(() => fetchAccidents().then(setAccidents).catch(() => {}));
+    const unsubShield = subscribeToShieldLinks(() => syncLiveFeeds());
+    const stopBgSync = startBackgroundSync(syncLiveFeeds, 10000);
     return () => {
       unsubPh();
       unsubAcc();
+      unsubShield();
+      stopBgSync();
     };
-  }, [loadAll]);
+  }, [loadAll, syncLiveFeeds]);
 
   const handleAccidentDetected = useCallback((ctx) => {
     setAccidentContext(ctx);

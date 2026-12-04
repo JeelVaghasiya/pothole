@@ -435,6 +435,124 @@ async function runE2E() {
     await page.waitForSelector('text=Ambulance 108', { timeout: 5000 });
     console.log('   ✓ Direct ESV registration opened Emergency Services Dispatch Center');
 
+    console.log('6. Testing Live Multi-Device Sync across isolated browser contexts via Supabase...');
+    const multiDriverEmail = `e2e-multi-${testTs}@test.local`;
+    const ctxAdmin = await browser.newContext({
+      viewport: { width: 1280, height: 840 },
+      geolocation: { latitude: 12.9125, longitude: 77.5625 },
+      permissions: ['geolocation'],
+    });
+    const ctxFamily = await browser.newContext({
+      viewport: { width: 1280, height: 840 },
+      geolocation: { latitude: 12.9125, longitude: 77.5625 },
+      permissions: ['geolocation'],
+    });
+    const ctxDriverA = await browser.newContext({
+      viewport: { width: 1280, height: 840 },
+      geolocation: { latitude: 12.9125, longitude: 77.5625 },
+      permissions: ['geolocation'],
+    });
+    try {
+      const pageAdmin = await ctxAdmin.newPage();
+      const pageFamily = await ctxFamily.newPage();
+      const pageDriverA = await ctxDriverA.newPage();
+      pageAdmin.on('pageerror', (err) => pageErrors.push(err.message));
+      pageFamily.on('pageerror', (err) => pageErrors.push(err.message));
+      pageDriverA.on('pageerror', (err) => pageErrors.push(err.message));
+
+      // Device B (Admin) opens Complaints & Issues and stays idle without reloading
+      await pageAdmin.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
+      await pageAdmin.waitForSelector('#auth-email', { timeout: 8000 });
+      await pageAdmin.fill('#auth-email', adminEmail);
+      await pageAdmin.fill('#auth-password', adminPassword);
+      await pageAdmin.locator('form button[type="submit"]').click();
+      await pageAdmin.waitForSelector('text=Government Road Authority Dashboard', { timeout: 10000 });
+      await pageAdmin.getByRole('button', { name: /Open navigation menu/i }).click();
+      await pageAdmin.locator('aside').getByRole('button', { name: /Complaints & Issues/i }).click();
+      await pageAdmin.waitForSelector('select[aria-label="Filter by severity"]', { timeout: 5000 });
+
+      // Device C (Other Driver / Family Contact with phone +91 9825099887) stays open on Radar
+      await pageFamily.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
+      await pageFamily.waitForSelector('#auth-email', { timeout: 8000 });
+      await pageFamily.fill('#auth-email', testFamilyEmail);
+      await pageFamily.fill('#auth-password', testUserPass);
+      await pageFamily.locator('form button[type="submit"]').click();
+      await pageFamily.waitForSelector('.leaflet-container', { timeout: 10000 });
+      await pageFamily.waitForTimeout(600);
+      while ((await pageFamily.locator('button[aria-label="Close live tracking alert"]:visible').count()) > 0) {
+        await pageFamily.locator('button[aria-label="Close live tracking alert"]:visible').first().click();
+        await pageFamily.waitForTimeout(250);
+      }
+
+      // Device A (Driver A) creates account (SOS contact +91 9825099887) & submits pothole
+      await pageDriverA.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
+      await pageDriverA.waitForSelector('#auth-email', { timeout: 8000 });
+      await pageDriverA.getByRole('tab', { name: /Create Account/i }).click();
+      await pageDriverA.getByRole('radio', { name: /^Driver$/i }).click();
+      await pageDriverA.fill('#auth-fullname', 'DevA MultiDriver');
+      await pageDriverA.fill('#auth-phone', '+91 9911002233');
+      await pageDriverA.fill('#auth-email', multiDriverEmail);
+      await pageDriverA.fill('#auth-password', testUserPass);
+      await pageDriverA.fill('#auth-sos-name', 'Meera Solanki');
+      await pageDriverA.fill('#auth-sos-phone', '+91 9825099887');
+      await pageDriverA.locator('form button[type="submit"]').click();
+      await pageDriverA.waitForSelector('.leaflet-container', { timeout: 10000 });
+
+      await pageDriverA.getByRole('button', { name: /Open navigation menu/i }).click();
+      await pageDriverA.locator('aside').getByRole('button', { name: /Report Potholes/i }).click();
+      await pageDriverA.waitForSelector('#rep-title', { timeout: 5000 });
+      await pageDriverA.fill('#rep-title', 'E2E Live MultiDevice Pothole');
+      await pageDriverA.fill('#rep-road', 'Outer Ring Rd');
+      await pageDriverA.getByRole('button', { name: /Submit Pothole Report to Government/i }).click();
+      await pageDriverA.waitForSelector('text=Pothole Complaint Submitted', { timeout: 8000 });
+
+      // Device B (Admin) receives the pothole live without reload
+      await pageAdmin.waitForSelector('text=E2E Live MultiDevice Pothole', { timeout: 14000 });
+      // Device C (Other Driver at same city/coords) receives the synced pothole hazard radar alert live without reload
+      await pageFamily.waitForSelector('[role="alert"]:has-text("E2E Live MultiDevice Pothole")', {
+        timeout: 14000,
+      });
+
+      // Device A triggers SOS -> BOTH Device C (Family Contact) AND ESV (`page`) receive it live without reload
+      await pageDriverA.getByRole('button', { name: /Open navigation menu/i }).click();
+      await pageDriverA.locator('aside').getByRole('button', { name: /Navigation & Pothole Radar/i }).click();
+      await pageDriverA.waitForSelector('button:has-text("SOS")', { timeout: 5000 });
+      await pageDriverA.evaluate(async () => {
+        const fire = (val) => {
+          window.dispatchEvent(
+            new DeviceMotionEvent('devicemotion', {
+              acceleration: { x: val, y: 4.5, z: 2.0 },
+              accelerationIncludingGravity: { x: val, y: 4.5, z: 11.8 },
+            })
+          );
+        };
+        fire(9.5);
+        await new Promise((r) => setTimeout(r, 220));
+        fire(-9.5);
+      });
+      await pageDriverA.waitForSelector('#sos-dialog-title', { timeout: 6000 });
+      await pageDriverA.getByRole('button', { name: /Send Emergency Alert Now/i }).click();
+      await pageDriverA.waitForSelector('text=Emergency Alert Sent', { timeout: 8000 });
+
+      // ESV (`page`) receives DevA MultiDriver SOS live without reload
+      await page.waitForSelector('text=DevA MultiDriver', { timeout: 14000 });
+      // Device C (`pageFamily`, phone +91 9825099887) automatically receives Family SOS popup without reload
+      await pageFamily.waitForSelector('#family-sos-title', { timeout: 14000 });
+      const famLiveText = await pageFamily.locator('dialog[open]').textContent();
+      assert(famLiveText.includes('DevA MultiDriver triggered SOS'), 'Family device did not receive live multi-device SOS popup');
+      console.log('   ✓ Multi-device live pothole complaint & SOS sync confirmed across isolated devices');
+    } finally {
+      await ctxAdmin.close();
+      await ctxFamily.close();
+      await ctxDriverA.close();
+      if (supabase) {
+        await supabase.from('accident_events').delete().eq('driver_name', 'DevA MultiDriver');
+        await supabase.from('emergency_contacts').delete().eq('device_id', `user:${multiDriverEmail}`);
+        await supabase.from('user_profiles').delete().eq('email', multiDriverEmail);
+        await supabase.from('potholes').delete().eq('title', 'E2E Live MultiDevice Pothole');
+      }
+    }
+
     assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join(' | ')}`);
     assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join(' | ')}`);
 

@@ -301,7 +301,7 @@ export async function registerRegularUser({
         primary_relation: (sos_relation || '').trim() || 'Family',
       },
       cleanEmail
-    ).catch(() => {});
+    );
   }
 
   writeLocal(STORAGE_KEYS.session, createdSession);
@@ -451,25 +451,21 @@ export async function updateUserRoleByAdmin(accountKey, nextRole, extraFields = 
 export async function updateCurrentUserProfile(updates) {
   const current = getSavedUserSession() || {};
   const merged = { ...current, ...updates, updated_at: new Date().toISOString() };
-  writeLocal(STORAGE_KEYS.session, merged);
 
   if (isSupabaseConfigured && supabase && merged.account_key && !merged.is_super_admin) {
-    try {
-      await supabase
-        .from('user_profiles')
-        .update({
-          full_name: merged.full_name || 'Driver',
-          phone: merged.phone || '',
-          vehicle_info: merged.vehicle_info || '',
-          blood_group: merged.blood_group || '',
-          station_name: merged.station_name || '',
-          location_sharing_enabled: Boolean(merged.location_sharing_enabled),
-          sms_permission_enabled: Boolean(merged.sms_permission_enabled),
-        })
-        .eq('account_key', merged.account_key);
-    } catch {
-      // Keep local update if offline
-    }
+    const { error } = await supabase
+      .from('user_profiles')
+      .update({
+        full_name: merged.full_name || 'Driver',
+        phone: merged.phone || '',
+        vehicle_info: merged.vehicle_info || '',
+        blood_group: merged.blood_group || '',
+        station_name: merged.station_name || '',
+        location_sharing_enabled: Boolean(merged.location_sharing_enabled),
+        sms_permission_enabled: Boolean(merged.sms_permission_enabled),
+      })
+      .eq('account_key', merged.account_key);
+    if (error) throw error;
   } else if (!merged.is_super_admin && merged.account_key) {
     const localUsers = readLocal(STORAGE_KEYS.users, []);
     writeLocal(
@@ -478,6 +474,7 @@ export async function updateCurrentUserProfile(updates) {
     );
   }
 
+  writeLocal(STORAGE_KEYS.session, merged);
   return merged;
 }
 
@@ -845,7 +842,8 @@ export async function saveShieldLink(link, accountKey = null) {
 
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase.from('shield_links').insert([payload]).select().single();
-    if (!error && data) return data;
+    if (error) throw error;
+    return data;
   }
 
   const record = {
@@ -893,8 +891,6 @@ export async function getEmergencyContact(accountKey = null) {
 export async function saveEmergencyContact(contact, accountKey = null) {
   const ownerKey = contactOwnerKey(accountKey);
   const merged = { ...EMPTY_CONTACT, ...contact };
-  const allLocal = readLocal(STORAGE_KEYS.contactsByUser, {});
-  writeLocal(STORAGE_KEYS.contactsByUser, { ...allLocal, [ownerKey]: merged });
 
   if (isSupabaseConfigured && supabase && (merged.primary_name || merged.primary_phone)) {
     const { error } = await supabase.from('emergency_contacts').upsert(
@@ -915,6 +911,8 @@ export async function saveEmergencyContact(contact, accountKey = null) {
     if (error) throw error;
   }
 
+  const allLocal = readLocal(STORAGE_KEYS.contactsByUser, {});
+  writeLocal(STORAGE_KEYS.contactsByUser, { ...allLocal, [ownerKey]: merged });
   return merged;
 }
 
@@ -943,13 +941,14 @@ export async function saveSystemSettings(settings) {
   return merged;
 }
 
-// ---------------- REALTIME SUBSCRIPTIONS ----------------
+// ---------------- REALTIME SUBSCRIPTIONS & FOREGROUND SYNC ----------------
 
-export function subscribeToPotholes(onChange) {
+function createTableSubscription(tableName, storageKey, onChange) {
   if (isSupabaseConfigured && supabase) {
+    const channelName = `public:${tableName}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
     const channel = supabase
-      .channel('public:potholes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'potholes' }, () => {
+      .channel(channelName)
+      .on('postgres_changes', { event: '*', schema: 'public', table: tableName }, () => {
         onChange();
       })
       .subscribe();
@@ -959,10 +958,10 @@ export function subscribeToPotholes(onChange) {
   }
 
   const handleStorage = (e) => {
-    if (!e.key || e.key === STORAGE_KEYS.potholes) onChange();
+    if (!e.key || e.key === storageKey) onChange();
   };
   const handleCustom = (e) => {
-    if (e.detail?.key === STORAGE_KEYS.potholes) onChange();
+    if (e.detail?.key === storageKey) onChange();
   };
   window.addEventListener('storage', handleStorage);
   window.addEventListener('roadkavach-storage-sync', handleCustom);
@@ -970,50 +969,48 @@ export function subscribeToPotholes(onChange) {
     window.removeEventListener('storage', handleStorage);
     window.removeEventListener('roadkavach-storage-sync', handleCustom);
   };
+}
+
+export function subscribeToPotholes(onChange) {
+  return createTableSubscription('potholes', STORAGE_KEYS.potholes, onChange);
 }
 
 export function subscribeToAccidents(onChange) {
-  if (isSupabaseConfigured && supabase) {
-    const channel = supabase
-      .channel('public:accident_events')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'accident_events' }, () => {
-        onChange();
-      })
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }
-
-  const handleStorage = (e) => {
-    if (!e.key || e.key === STORAGE_KEYS.accidents) onChange();
-  };
-  const handleCustom = (e) => {
-    if (e.detail?.key === STORAGE_KEYS.accidents) onChange();
-  };
-  window.addEventListener('storage', handleStorage);
-  window.addEventListener('roadkavach-storage-sync', handleCustom);
-  return () => {
-    window.removeEventListener('storage', handleStorage);
-    window.removeEventListener('roadkavach-storage-sync', handleCustom);
-  };
+  return createTableSubscription('accident_events', STORAGE_KEYS.accidents, onChange);
 }
 
 export function subscribeToUserProfiles(onChange) {
-  if (isSupabaseConfigured && supabase) {
-    const channel = supabase
-      .channel('public:user_profiles')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_profiles' }, () => {
-        onChange();
-      })
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }
-  const handleStorage = (e) => {
-    if (!e.key || e.key === STORAGE_KEYS.users) onChange();
+  return createTableSubscription('user_profiles', STORAGE_KEYS.users, onChange);
+}
+
+export function subscribeToShieldLinks(onChange) {
+  return createTableSubscription('shield_links', STORAGE_KEYS.shieldLinks, onChange);
+}
+
+/**
+ * Keeps dashboards live across devices when mobile browsers wake from background
+ * or recover from temporary WebSocket drops.
+ */
+export function startBackgroundSync(syncFn, intervalMs = 10000) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+
+  const handleResume = () => {
+    if (document.visibilityState === 'visible') syncFn();
   };
-  window.addEventListener('storage', handleStorage);
-  return () => window.removeEventListener('storage', handleStorage);
+  const handleOnline = () => syncFn();
+
+  window.addEventListener('focus', handleResume);
+  window.addEventListener('online', handleOnline);
+  document.addEventListener('visibilitychange', handleResume);
+
+  const timerId = window.setInterval(() => {
+    if (document.visibilityState === 'visible') syncFn();
+  }, intervalMs);
+
+  return () => {
+    window.removeEventListener('focus', handleResume);
+    window.removeEventListener('online', handleOnline);
+    document.removeEventListener('visibilitychange', handleResume);
+    window.clearInterval(timerId);
+  };
 }

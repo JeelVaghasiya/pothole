@@ -35,6 +35,7 @@ import {
   fetchPotholes,
   getSystemSettings,
   saveSystemSettings,
+  startBackgroundSync,
   subscribeToAccidents,
   subscribeToPotholes,
   subscribeToUserProfiles,
@@ -131,17 +132,34 @@ export default function GovAdminDashboard({ activeSection = 'overview', onChange
     }
   }, [pushToast]);
 
+  const syncLive = useCallback(async () => {
+    try {
+      const [ph, acc, usr] = await Promise.all([
+        fetchPotholes(),
+        fetchAccidents(),
+        fetchAllUsers(),
+      ]);
+      setPotholes(ph);
+      setAccidents(acc);
+      setUsers(usr);
+    } catch {
+      // Keep UI responsive on transient polling failures
+    }
+  }, []);
+
   useEffect(() => {
     refreshAll();
     const unsubPh = subscribeToPotholes(() => fetchPotholes().then(setPotholes).catch(() => {}));
     const unsubAcc = subscribeToAccidents(() => fetchAccidents().then(setAccidents).catch(() => {}));
     const unsubUsr = subscribeToUserProfiles(() => fetchAllUsers().then(setUsers).catch(() => {}));
+    const stopBgSync = startBackgroundSync(syncLive, 10000);
     return () => {
       unsubPh();
       unsubAcc();
       unsubUsr();
+      stopBgSync();
     };
-  }, [refreshAll]);
+  }, [refreshAll, syncLive]);
 
   const stats = useMemo(() => {
     const totalIssuesRaised = potholes.length;

@@ -24,7 +24,11 @@ import {
   buildTrackingUrl,
   getStatusLabelForFamily,
 } from '../lib/sosMatching';
-import { fetchAccidentById, subscribeToAccidents } from '../services/dataService';
+import {
+  fetchAccidentById,
+  startBackgroundSync,
+  subscribeToAccidents,
+} from '../services/dataService';
 
 const MODE_ICON = {
   car: Car,
@@ -55,7 +59,11 @@ export default function TrackIncidentPage() {
     const unsub = subscribeToAccidents(() => {
       loadIncident();
     });
-    return () => unsub();
+    const stopBgSync = startBackgroundSync(loadIncident, 6000);
+    return () => {
+      unsub();
+      stopBgSync();
+    };
   }, [loadIncident]);
 
   useEffect(() => {

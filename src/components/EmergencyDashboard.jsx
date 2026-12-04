@@ -18,7 +18,9 @@ import {
   DEFAULT_COORDS,
   fetchAccidents,
   fetchPotholes,
+  startBackgroundSync,
   subscribeToAccidents,
+  subscribeToPotholes,
   updateAccidentStatus,
 } from '../services/dataService';
 import { formatDistance, haversineDistanceMeters } from '../lib/geo';
@@ -67,9 +69,21 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
     }
   }, [pushToast]);
 
+  const syncLive = useCallback(async () => {
+    try {
+      const [acc, ph] = await Promise.all([fetchAccidents(), fetchPotholes()]);
+      setAccidents(acc);
+      setPotholes(ph);
+    } catch {
+      // Transient polling errors ignored quietly
+    }
+  }, []);
+
   useEffect(() => {
     loadData();
-    const unsub = subscribeToAccidents(() => fetchAccidents().then(setAccidents).catch(() => {}));
+    const unsubAcc = subscribeToAccidents(() => fetchAccidents().then(setAccidents).catch(() => {}));
+    const unsubPh = subscribeToPotholes(() => fetchPotholes().then(setPotholes).catch(() => {}));
+    const stopBgSync = startBackgroundSync(syncLive, 8000);
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -83,8 +97,12 @@ export default function EmergencyDashboard({ session, activeSection, onChangeSec
         () => {}
       );
     }
-    return unsub;
-  }, [loadData]);
+    return () => {
+      unsubAcc();
+      unsubPh();
+      stopBgSync();
+    };
+  }, [loadData, syncLive]);
 
   const enrichedCases = useMemo(() => {
     return accidents.map((acc) => ({
