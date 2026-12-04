@@ -1,17 +1,21 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Ambulance,
+  ArrowUpDown,
+  Bike,
+  Car,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Compass,
   CornerUpRight,
-  Crosshair,
   ExternalLink,
+  Footprints,
   Gauge,
   LocateFixed,
   MapPin,
+  MessageSquare,
   Navigation,
   Plus,
   Save,
@@ -29,12 +33,14 @@ import PlaceSearchBox from './PlaceSearchBox';
 import AccidentSosDialog from './AccidentSosDialog';
 import FamilySosTrackingDialog from './FamilySosTrackingDialog';
 import { useDriverTelemetry } from '../hooks/useDriverTelemetry';
-import { requestCurrentGps } from '../lib/gps';
+import { getBestGpsFix, requestCurrentGps } from '../lib/gps';
 import {
-  fetchDrivingRoute,
+  fetchMultiModalRoutes,
+  findClosestStepIndex,
   findHazardsAlongRoute,
   formatDuration,
   reverseGeocodeLabel,
+  TRAVEL_MODES,
 } from '../lib/routing';
 import {
   createPothole,
@@ -57,14 +63,22 @@ import {
 import {
   evaluateHazardsAhead,
   formatDistance,
+  haversineDistanceMeters,
   SEVERITY_META,
   STATUS_META,
 } from '../lib/geo';
 import {
+  buildCrashAlertMessage,
   findFamilySosAlertsForUser,
   getStatusLabelForFamily,
 } from '../lib/sosMatching';
 import { playWarningChime, speakHazardAlert } from '../lib/audioAlerts';
+
+const MODE_ICON = {
+  car: Car,
+  bike: Bike,
+  walk: Footprints,
+};
 
 export default function DriverDashboard({
   session,
@@ -85,13 +99,18 @@ export default function DriverDashboard({
   const [flyToTarget, setFlyToTarget] = useState(null);
 
   const [pickDestinationMode, setPickDestinationMode] = useState(false);
+  const [originPlace, setOriginPlace] = useState(null);
+  const [originSearchOpen, setOriginSearchOpen] = useState(false);
   const [destination, setDestination] = useState(null);
-  const [activeRoute, setActiveRoute] = useState(null);
+  const [routesByMode, setRoutesByMode] = useState(null);
+  const [travelMode, setTravelMode] = useState('car');
+  const [isNavigating, setIsNavigating] = useState(false);
   const [routingBusy, setRoutingBusy] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
 
   const [sosDialogOpen, setSosDialogOpen] = useState(false);
   const [accidentContext, setAccidentContext] = useState(null);
+  const lastLiveSosPushRef = useRef({ time: 0, lat: null, lng: null });
 
   const [profileForm, setProfileForm] = useState({
     full_name: session?.full_name || '',
@@ -194,6 +213,21 @@ export default function DriverDashboard({
   const handleAccidentDetected = useCallback((ctx) => {
     setAccidentContext(ctx);
     setSosDialogOpen(true);
+    // Quietly tighten to the sharpest high-accuracy GPS sample while countdown ticks
+    getBestGpsFix(3000)
+      .then((gps) => {
+        setAccidentContext((prev) =>
+          prev
+            ? {
+                ...prev,
+                lat: gps.lat,
+                lng: gps.lng,
+                speedBeforeKmh: gps.speedKmh ?? prev.speedBeforeKmh,
+              }
+            : prev
+        );
+      })
+      .catch(() => {});
   }, []);
 
   const telemetry = useDriverTelemetry({
@@ -247,6 +281,18 @@ export default function DriverDashboard({
 
   const handleDispatchSos = async (ctx) => {
     try {
+      let bestLat = ctx.lat;
+      let bestLng = ctx.lng;
+      if (telemetry.location.source !== 'gps' || telemetry.location.accuracy > 50) {
+        try {
+          const fresh = await getBestGpsFix(2200);
+          bestLat = fresh.lat;
+          bestLng = fresh.lng;
+        } catch {
+          // Use latest available coordinate
+        }
+      }
+
       const activeContact =
         contact.primary_phone?.trim()
           ? contact
@@ -254,8 +300,8 @@ export default function DriverDashboard({
       const targetName = activeContact.primary_name?.trim() || 'Emergency Helpline';
       const targetPhone = activeContact.primary_phone?.trim() || '112';
       const saved = await reportAccident({
-        latitude: ctx.lat,
-        longitude: ctx.lng,
+        latitude: bestLat,
+        longitude: bestLng,
         impact_g_force: ctx.impactGForce,
         speed_before_kmh: ctx.speedBeforeKmh,
         detection_source: ctx.detectionSource,
@@ -281,7 +327,7 @@ export default function DriverDashboard({
       pushToast({
         type: 'success',
         title: 'Emergency Alert Sent',
-        message: `Live GPS automatically shared with Emergency Services and ${targetName} (${targetPhone}).`,
+        message: `Live tracking link ready for ${targetName} (${targetPhone}) & Emergency Services.`,
       });
       return saved;
     } catch (err) {
@@ -290,24 +336,78 @@ export default function DriverDashboard({
     }
   };
 
-  const planRouteToDestination = async (destObj) => {
+  const activeRoute = useMemo(
+    () => (routesByMode ? routesByMode[travelMode] || routesByMode.car : null),
+    [routesByMode, travelMode]
+  );
+
+  const liveStepIdx = useMemo(
+    () =>
+      isNavigating && activeRoute?.steps?.length
+        ? findClosestStepIndex(telemetry.location.lat, telemetry.location.lng, activeRoute.steps)
+        : 0,
+    [isNavigating, activeRoute, telemetry.location.lat, telemetry.location.lng]
+  );
+
+  const planRouteToDestination = async (destObj, customOrigin = originPlace) => {
     setDestination(destObj);
     setRoutingBusy(true);
     setStepsOpen(false);
+    setIsNavigating(false);
     try {
-      const route = await fetchDrivingRoute(telemetry.location, destObj);
-      if (route) {
-        const hazards = findHazardsAlongRoute(route.coords, potholes, 65);
-        setActiveRoute({ ...route, hazards, fitKey: Date.now() });
+      const startPt = customOrigin || telemetry.location;
+      const modeMap = await fetchMultiModalRoutes(startPt, destObj);
+      if (modeMap) {
+        const key = Date.now();
+        const enriched = {};
+        Object.entries(modeMap).forEach(([modeKey, rt]) => {
+          enriched[modeKey] = {
+            ...rt,
+            hazards: findHazardsAlongRoute(rt.coords, potholes, 65),
+            fitKey: key,
+          };
+        });
+        setRoutesByMode(enriched);
       }
     } finally {
       setRoutingBusy(false);
     }
   };
 
+  const handleStartNavigation = () => {
+    if (!destination || !activeRoute) return;
+    setIsNavigating(true);
+    setOriginSearchOpen(false);
+    setStepsOpen(false);
+    telemetry.setFollowUser(true);
+    const startPt = originPlace || telemetry.location;
+    setFlyToTarget({ lat: startPt.lat, lng: startPt.lng, zoom: 17, ts: Date.now() });
+    if (soundEnabled) {
+      const modeLabel = TRAVEL_MODES.find((m) => m.id === travelMode)?.label || 'Car';
+      const firstInstruction = activeRoute.steps?.[0]?.instruction || `Proceed to ${destination.label}`;
+      speakHazardAlert(`Starting ${modeLabel} navigation. ${firstInstruction}`);
+    }
+  };
+
+  const handleSwapOriginDestination = async () => {
+    if (!destination) return;
+    const prevOrigin = originPlace || {
+      lat: telemetry.location.lat,
+      lng: telemetry.location.lng,
+      label: 'Your location',
+    };
+    const nextOrigin = destination;
+    const nextDest = prevOrigin;
+    setOriginPlace(nextOrigin);
+    await planRouteToDestination(nextDest, nextOrigin);
+  };
+
   const clearDestinationAndRoute = () => {
     setDestination(null);
-    setActiveRoute(null);
+    setRoutesByMode(null);
+    setOriginPlace(null);
+    setOriginSearchOpen(false);
+    setIsNavigating(false);
     setStepsOpen(false);
   };
 
@@ -510,12 +610,46 @@ export default function DriverDashboard({
     [activeIncidents, myOwnSosIds]
   );
 
+  // Continuously refine active SOS location when driver gets tighter high-accuracy GPS fix or moves
+  useEffect(() => {
+    if (!myOwnActiveSos?.id || telemetry.location.source !== 'gps') return;
+    if (telemetry.location.accuracy > 80) return;
+
+    const now = Date.now();
+    const last = lastLiveSosPushRef.current;
+    if (now - last.time < 8000) return;
+
+    const refLat = last.lat ?? Number(myOwnActiveSos.latitude);
+    const refLng = last.lng ?? Number(myOwnActiveSos.longitude);
+    const movedM = haversineDistanceMeters(refLat, refLng, telemetry.location.lat, telemetry.location.lng);
+    if (movedM < 8) return;
+
+    lastLiveSosPushRef.current = {
+      time: now,
+      lat: telemetry.location.lat,
+      lng: telemetry.location.lng,
+    };
+    updateAccidentStatus(myOwnActiveSos.id, {
+      latitude: telemetry.location.lat,
+      longitude: telemetry.location.lng,
+    }).catch(() => {});
+  }, [
+    myOwnActiveSos?.id,
+    myOwnActiveSos?.latitude,
+    myOwnActiveSos?.longitude,
+    telemetry.location.lat,
+    telemetry.location.lng,
+    telemetry.location.accuracy,
+    telemetry.location.source,
+  ]);
+
   const renderDialogs = () => (
     <>
       <AccidentSosDialog
         open={sosDialogOpen}
         accidentContext={accidentContext}
         contact={contact}
+        driverName={session?.full_name || contact?.driver_name || 'Driver'}
         onCancelFalseAlarm={() => {
           setSosDialogOpen(false);
           pushToast({ type: 'info', title: 'SOS Cancelled', message: 'No emergency alert dispatched.' });
@@ -535,6 +669,16 @@ export default function DriverDashboard({
 
   // ==================== VIEW 1: GOOGLE MAPS-STYLE NAVIGATION ====================
   if (activeSection === 'radar') {
+    const cleanContactPhone = String(contact?.primary_phone || '').replace(/[^\d+]/g, '');
+    const ownTrackingSmsBody = myOwnActiveSos
+      ? encodeURIComponent(
+          buildCrashAlertMessage({
+            driverName: session?.full_name || myOwnActiveSos.driver_name,
+            incidentId: myOwnActiveSos.id,
+          })
+        )
+      : '';
+
     return (
       <div className="relative h-[100dvh] w-full overflow-hidden">
         <LeafletMap
@@ -551,56 +695,250 @@ export default function DriverDashboard({
             telemetry.setFollowUser(false);
             setFlyToTarget({ lat: ph.latitude, lng: ph.longitude, zoom: 17, ts: Date.now() });
           }}
+          onUserDragStart={() => telemetry.setFollowUser(false)}
           interactiveAddMode={pickDestinationMode}
           onMapClick={handleSelectMapDestination}
+          originMarker={originPlace}
           destination={destination}
           routeCoords={activeRoute?.coords || null}
+          routeTravelMode={travelMode}
           fitRouteKey={activeRoute?.fitKey || null}
           show100mRing={true}
           flyToTarget={flyToTarget}
         />
 
-        {/* Top Floating Google Maps Search Bar (sits cleanly beside the floating Hamburger menu button) */}
+        {/* Top Floating Google Maps Search, Directions & Live Navigation */}
         <div
           data-hud-top
           className="pointer-events-none fixed top-3.5 right-3.5 left-17 z-20 flex flex-col gap-2 sm:left-20 sm:max-w-lg"
         >
-          <div className="pointer-events-auto flex w-full items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <PlaceSearchBox
-                compact={true}
-                userCoords={telemetry.location}
-                potholes={potholes}
-                placeholder="Search destination or place..."
-                selectedLabel={destination?.label || ''}
-                onSelectPlace={(place) =>
-                  planRouteToDestination({
-                    lat: place.lat,
-                    lng: place.lng,
-                    label: place.name,
-                  })
-                }
-                onClear={clearDestinationAndRoute}
-              />
+          {!isNavigating && (
+            <div className="pointer-events-auto flex w-full items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <PlaceSearchBox
+                  compact={true}
+                  userCoords={telemetry.location}
+                  potholes={potholes}
+                  placeholder="Search destination or place..."
+                  selectedLabel={destination?.label || ''}
+                  onChooseOnMap={() => setPickDestinationMode(true)}
+                  onSelectPlace={(place) =>
+                    planRouteToDestination({
+                      lat: place.lat,
+                      lng: place.lng,
+                      label: place.name,
+                    })
+                  }
+                  onClear={clearDestinationAndRoute}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSoundEnabled((v) => !v)}
+                aria-pressed={soundEnabled}
+                aria-label={soundEnabled ? 'Mute voice alerts' : 'Enable voice alerts'}
+                className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-bg-surface/96 text-text-primary shadow-lg backdrop-blur-md hover:bg-bg-sunken"
+              >
+                {soundEnabled ? (
+                  <Volume2 className="h-4.5 w-4.5 text-accent-text" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-4.5 w-4.5 text-text-muted" aria-hidden="true" />
+                )}
+              </button>
             </div>
+          )}
 
-            <button
-              type="button"
-              onClick={() => setSoundEnabled((v) => !v)}
-              aria-pressed={soundEnabled}
-              aria-label={soundEnabled ? 'Mute voice alerts' : 'Enable voice alerts'}
-              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-bg-surface/96 text-text-primary shadow-lg backdrop-blur-md hover:bg-bg-sunken"
-            >
-              {soundEnabled ? (
-                <Volume2 className="h-4.5 w-4.5 text-accent-text" aria-hidden="true" />
-              ) : (
-                <VolumeX className="h-4.5 w-4.5 text-text-muted" aria-hidden="true" />
+          {pickDestinationMode && (
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-2xl border border-accent-border bg-bg-surface/96 px-3.5 py-2 text-xs font-semibold text-accent-text shadow-lg backdrop-blur-md">
+              <span>Tap anywhere on the map to set destination</span>
+              <button
+                type="button"
+                onClick={() => setPickDestinationMode(false)}
+                className="cursor-pointer rounded-full bg-bg-sunken px-2.5 py-1 text-[11px] font-bold text-text-primary"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+
+          {/* Route Preview Card (From -> To, Car / Bike / Walk modes, & Start Navigation) */}
+          {(routesByMode || routingBusy) && destination && !isNavigating && (
+            <div className="pointer-events-auto w-full space-y-2.5 rounded-3xl border border-border-default bg-bg-surface/96 p-3.5 text-text-primary shadow-xl backdrop-blur-md">
+              {/* Two-row Origin / Destination + Swap */}
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-bg-sunken px-3 py-1.5">
+                    <span className="truncate font-semibold text-text-primary">
+                      From: {originPlace ? originPlace.label : 'Your location'}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {originPlace && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOriginPlace(null);
+                            setOriginSearchOpen(false);
+                            planRouteToDestination(destination, null);
+                          }}
+                          className="cursor-pointer text-[11px] font-bold text-accent-text hover:underline"
+                        >
+                          GPS
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setOriginSearchOpen((v) => !v)}
+                        className="cursor-pointer text-[11px] font-semibold text-text-secondary hover:text-text-primary"
+                      >
+                        {originSearchOpen ? 'Close' : 'Edit'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {originSearchOpen && (
+                    <PlaceSearchBox
+                      compact={true}
+                      ariaLabel="Search starting location"
+                      placeholder="Search starting point..."
+                      userCoords={telemetry.location}
+                      potholes={potholes}
+                      onSelectPlace={(place) => {
+                        const nextOrigin = { lat: place.lat, lng: place.lng, label: place.name };
+                        setOriginPlace(nextOrigin);
+                        setOriginSearchOpen(false);
+                        planRouteToDestination(destination, nextOrigin);
+                      }}
+                    />
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-bg-sunken px-3 py-1.5">
+                    <span className="truncate font-semibold text-accent-text">
+                      To: {destination.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearDestinationAndRoute}
+                      aria-label="Clear selected destination"
+                      className="cursor-pointer text-text-muted hover:text-text-primary"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSwapOriginDestination}
+                  aria-label="Swap start and destination"
+                  className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-bg-surface text-text-secondary hover:bg-bg-sunken hover:text-text-primary"
+                >
+                  <ArrowUpDown className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Car / Bike / Walk Travel Mode Switcher */}
+              {routesByMode && (
+                <div role="tablist" aria-label="Travel mode" className="grid grid-cols-3 gap-1.5">
+                  {TRAVEL_MODES.map(({ id, label }) => {
+                    const Icon = MODE_ICON[id];
+                    const modeRoute = routesByMode[id];
+                    const selected = travelMode === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => setTravelMode(id)}
+                        className={`flex cursor-pointer flex-col items-center rounded-2xl border px-2 py-2 text-center transition-colors ${
+                          selected
+                            ? 'border-accent-solid bg-accent-solid text-text-on-accent shadow-sm'
+                            : 'border-border-subtle bg-bg-sunken text-text-primary hover:bg-border-subtle'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1 text-xs font-bold">
+                          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{label}</span>
+                        </div>
+                        {modeRoute && (
+                          <span className="font-mono mt-0.5 text-[10px] opacity-95">
+                            {formatDuration(modeRoute.durationSec)} · {formatDistance(modeRoute.distanceM)}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
-            </button>
-          </div>
 
-          {/* Turn-by-Turn Google Maps Route Card (only shown when a destination route is active) */}
-          {(activeRoute || routingBusy) && destination && (
+              {/* Route Hazards + Steps + Start Navigation */}
+              <div className="flex items-center justify-between gap-2">
+                {routingBusy ? (
+                  <span className="text-xs font-semibold text-text-secondary">Finding best routes...</span>
+                ) : activeRoute ? (
+                  <>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {activeRoute.hazards?.length > 0 ? (
+                        <span className="rounded-full bg-danger-subtle px-2.5 py-1 text-[11px] font-bold text-danger-text">
+                          {activeRoute.hazards.length} pothole{activeRoute.hazards.length === 1 ? '' : 's'} on route
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-success-subtle px-2.5 py-1 text-[11px] font-semibold text-success-text">
+                          No potholes reported
+                        </span>
+                      )}
+                      {activeRoute.steps?.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setStepsOpen((v) => !v)}
+                          aria-expanded={stepsOpen}
+                          className="flex h-9 cursor-pointer items-center gap-1 rounded-full border border-border-default bg-bg-sunken px-2.5 text-xs font-semibold text-text-primary"
+                        >
+                          <span>Steps</span>
+                          {stepsOpen ? (
+                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleStartNavigation}
+                      className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-accent-solid px-4 text-xs font-bold text-text-on-accent shadow-sm hover:bg-accent-solid-hover"
+                    >
+                      <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Start</span>
+                    </button>
+                  </>
+                ) : null}
+              </div>
+
+              {stepsOpen && activeRoute?.steps?.length > 0 && (
+                <ol className="max-h-36 space-y-1.5 overflow-y-auto border-t border-separator pt-2 text-xs">
+                  {activeRoute.steps.map((st, idx) => (
+                    <li
+                      key={`${st.instruction}-${idx}`}
+                      className="flex items-center justify-between gap-2 text-text-secondary"
+                    >
+                      <span className="truncate">
+                        {idx + 1}. {st.instruction}
+                      </span>
+                      <span className="font-mono shrink-0 text-[11px] text-accent-text">
+                        {st.distanceM > 0 ? formatDistance(st.distanceM) : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          )}
+
+          {/* Active Live Navigation Turn-by-Turn Bar (shown after pressing Start) */}
+          {isNavigating && activeRoute && destination && (
             <div className="pointer-events-auto w-full rounded-2xl border border-border-dark-subtle bg-bg-dark/96 px-4 py-3 text-text-inverse shadow-xl backdrop-blur-md">
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -609,48 +947,42 @@ export default function DriverDashboard({
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold sm:text-sm">
-                      {routingBusy
-                        ? 'Finding road route...'
-                        : activeRoute?.steps?.[0]?.instruction || `Navigate to ${destination.label}`}
+                      {activeRoute.steps?.[liveStepIdx]?.instruction || `Head to ${destination.label}`}
                     </p>
-                    {activeRoute && (
-                      <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-text-inverse-muted">
-                        <span className="font-mono font-bold text-accent-on-dark">
-                          {formatDuration(activeRoute.durationSec)} · {formatDistance(activeRoute.distanceM)}
+                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-text-inverse-muted">
+                      <span className="font-mono font-bold text-accent-on-dark">
+                        {formatDuration(activeRoute.durationSec)} · {formatDistance(activeRoute.distanceM)}
+                      </span>
+                      {activeRoute.hazards?.length > 0 && (
+                        <span className="rounded-full bg-danger-solid px-2 py-0.5 text-[10px] font-bold text-text-on-danger">
+                          {activeRoute.hazards.length} hazard{activeRoute.hazards.length === 1 ? '' : 's'}
                         </span>
-                        {activeRoute.hazards?.length > 0 && (
-                          <span className="rounded-full bg-danger-solid px-2 py-0.5 text-[10px] font-bold text-text-on-danger">
-                            {activeRoute.hazards.length} hazard{activeRoute.hazards.length === 1 ? '' : 's'} ahead
-                          </span>
-                        )}
-                      </p>
-                    )}
+                      )}
+                    </p>
                   </div>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {activeRoute?.steps?.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setStepsOpen((v) => !v)}
-                      aria-expanded={stepsOpen}
-                      className="flex h-8 cursor-pointer items-center gap-1 rounded-full border border-border-dark bg-bg-dark-raised px-2.5 text-xs font-semibold text-text-inverse hover:bg-accent-solid"
-                    >
-                      <span>Steps</span>
-                      {stepsOpen ? (
-                        <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setStepsOpen((v) => !v)}
+                    aria-expanded={stepsOpen}
+                    className="flex h-8 cursor-pointer items-center gap-1 rounded-full border border-border-dark bg-bg-dark-raised px-2.5 text-xs font-semibold text-text-inverse hover:bg-accent-solid"
+                  >
+                    <span>Steps</span>
+                    {stepsOpen ? (
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={clearDestinationAndRoute}
-                    aria-label="Clear selected destination"
-                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border-dark bg-bg-dark-raised text-text-inverse-muted hover:text-text-inverse"
+                    aria-label="Exit navigation"
+                    className="flex h-8 cursor-pointer items-center gap-1 rounded-full bg-danger-solid px-2.5 text-xs font-bold text-text-on-danger hover:bg-danger-solid-hover"
                   >
-                    <X className="h-4 w-4" aria-hidden="true" />
+                    <span>Exit</span>
                   </button>
                 </div>
               </div>
@@ -660,12 +992,14 @@ export default function DriverDashboard({
                   {activeRoute.steps.map((st, idx) => (
                     <li
                       key={`${st.instruction}-${idx}`}
-                      className="flex items-center justify-between gap-2 text-text-inverse-muted"
+                      className={`flex items-center justify-between gap-2 ${
+                        idx === liveStepIdx ? 'font-bold text-accent-on-dark' : 'text-text-inverse-muted'
+                      }`}
                     >
                       <span className="truncate">
                         {idx + 1}. {st.instruction}
                       </span>
-                      <span className="font-mono shrink-0 text-[11px] text-accent-on-dark">
+                      <span className="font-mono shrink-0 text-[11px]">
                         {st.distanceM > 0 ? formatDistance(st.distanceM) : ''}
                       </span>
                     </li>
@@ -676,7 +1010,7 @@ export default function DriverDashboard({
           )}
         </div>
 
-        {/* Floating Google Maps Right-Side Action Buttons (Tap Map Pin & GPS Recenter) */}
+        {/* Floating Google Maps Bottom-Right GPS Recenter Button (Crosshair removed per user request) */}
         <div className="pointer-events-none fixed right-3.5 bottom-24 z-20 flex flex-col items-end gap-2.5 sm:right-6">
           {telemetry.motionPermission === 'prompt-required' && (
             <button
@@ -697,21 +1031,6 @@ export default function DriverDashboard({
               <span>Enable Shake SOS</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() => setPickDestinationMode((v) => !v)}
-            aria-pressed={pickDestinationMode}
-            aria-label="Tap map to select destination"
-            title={pickDestinationMode ? 'Tap anywhere on map for directions' : 'Tap map to set destination'}
-            className={`pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-transform hover:scale-105 ${
-              pickDestinationMode
-                ? 'border-accent-solid bg-accent-solid text-text-on-accent'
-                : 'border-border-default bg-bg-surface/96 text-text-primary hover:bg-bg-sunken'
-            }`}
-          >
-            <Crosshair className="h-5 w-5" aria-hidden="true" />
-          </button>
 
           <button
             type="button"
@@ -743,26 +1062,37 @@ export default function DriverDashboard({
           </button>
         </div>
 
-        {/* Bottom Compact Dock — Active SOS banner + Hazard Advisory Pill + Spacious Speed & SOS Bar */}
+        {/* Bottom Compact Dock — Active SOS link strip + Hazard Advisory Pill + Spacious Speed & SOS Bar */}
         <div
           data-hud-bottom
           className="pointer-events-none fixed right-3.5 bottom-4 left-3.5 z-20 flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)]"
         >
           {myOwnActiveSos && (
-            <div className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-2.5 rounded-2xl border border-success-border bg-bg-surface/96 px-3.5 py-2 text-xs shadow-lg backdrop-blur-md">
+            <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center justify-between gap-2 rounded-2xl border border-success-border bg-bg-surface/96 px-3.5 py-2 text-xs shadow-lg backdrop-blur-md">
               <div className="flex min-w-0 items-center gap-2">
                 <Ambulance className="h-4 w-4 shrink-0 text-success-text" aria-hidden="true" />
                 <span className="truncate font-semibold text-text-primary">
                   Help Notified · {getStatusLabelForFamily(myOwnActiveSos.status)}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => handleMarkOwnSosSafe(myOwnActiveSos.id)}
-                className="shrink-0 cursor-pointer rounded-full border border-border-default bg-bg-sunken px-2.5 py-1 text-[11px] font-bold text-text-primary hover:bg-border-subtle"
-              >
-                I&apos;m Safe
-              </button>
+              <div className="flex items-center gap-1.5">
+                {cleanContactPhone && (
+                  <a
+                    href={`sms:${cleanContactPhone}?body=${ownTrackingSmsBody}`}
+                    className="flex items-center gap-1 rounded-full bg-accent-solid px-2.5 py-1 text-[11px] font-bold text-text-on-accent"
+                  >
+                    <MessageSquare className="h-3 w-3" aria-hidden="true" />
+                    SMS Link
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleMarkOwnSosSafe(myOwnActiveSos.id)}
+                  className="shrink-0 cursor-pointer rounded-full border border-border-default bg-bg-sunken px-2.5 py-1 text-[11px] font-bold text-text-primary hover:bg-border-subtle"
+                >
+                  I&apos;m Safe
+                </button>
+              </div>
             </div>
           )}
 

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Ambulance,
+  Check,
+  Copy,
   ExternalLink,
   MapPin,
   Navigation,
@@ -9,7 +11,11 @@ import {
   X,
 } from 'lucide-react';
 import LeafletMap from './LeafletMap';
-import { getStatusLabelForFamily } from '../lib/sosMatching';
+import {
+  buildCrashAlertMessage,
+  buildTrackingUrl,
+  getStatusLabelForFamily,
+} from '../lib/sosMatching';
 
 export default function FamilySosTrackingDialog({
   alert,
@@ -19,6 +25,7 @@ export default function FamilySosTrackingDialog({
 }) {
   const dialogRef = useRef(null);
   const [mapReady, setMapReady] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -58,8 +65,23 @@ export default function FamilySosTrackingDialog({
   const lat = safeLat.toFixed(6);
   const lng = safeLng.toFixed(6);
   const gmapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
+  const trackingUrl = buildTrackingUrl(alert.id);
+  const alertMessage = buildCrashAlertMessage({
+    driverName: alert.driver_name,
+    incidentId: alert.id,
+  });
   const statusText = getStatusLabelForFamily(alert.status);
   const cleanContactPhone = String(alert.emergency_contact_phone || '').replace(/[^\d+]/g, '');
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(alertMessage);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
 
   return (
     <dialog
@@ -95,6 +117,32 @@ export default function FamilySosTrackingDialog({
         </div>
 
         <div className="space-y-4 p-5 sm:p-6">
+          {/* Ather-Style Crash Alert Message + Link */}
+          <div className="rounded-2xl bg-accent-solid p-4 text-text-on-accent shadow-sm">
+            <p className="text-xs leading-relaxed sm:text-sm">
+              Looks like <strong>{alert.driver_name}</strong> has probably been in a crash. You can
+              track them here:
+            </p>
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-bg-dark-sunken/30 px-3 py-2">
+              <a
+                href={trackingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="truncate font-mono text-[11px] underline"
+              >
+                {trackingUrl}
+              </a>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-bg-surface px-2 py-1 text-[10px] font-bold text-text-primary"
+              >
+                {copied ? <Check className="h-3 w-3 text-success-text" /> : <Copy className="h-3 w-3" />}
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          </div>
+
           {/* Auto-ESV Status Guarantee */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-success-border bg-success-subtle px-4 py-3 text-xs text-success-text">
             <span className="flex items-center gap-2 font-bold">

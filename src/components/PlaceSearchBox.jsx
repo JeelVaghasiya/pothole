@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, MapPin, Navigation, Search, X } from 'lucide-react';
+import { Crosshair, Loader2, MapPin, Navigation, Search, X } from 'lucide-react';
 import { formatDistance } from '../lib/geo';
 import { searchPlaces } from '../lib/routing';
 
@@ -8,12 +8,15 @@ export default function PlaceSearchBox({
   potholes = [],
   onSelectPlace,
   onClear,
+  onChooseOnMap = null,
   selectedLabel = '',
   placeholder = 'Search places, roads, or landmarks...',
+  ariaLabel = 'Search destination or place',
   compact = false,
 }) {
   const [query, setQuery] = useState(selectedLabel || '');
   const [results, setResults] = useState([]);
+  const [searchedQuery, setSearchedQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
@@ -37,6 +40,7 @@ export default function PlaceSearchBox({
     const trimmed = text.trim();
     if (trimmed.length < 2) {
       setResults([]);
+      setSearchedQuery('');
       setOpen(false);
       return;
     }
@@ -44,6 +48,7 @@ export default function PlaceSearchBox({
     try {
       const hits = await searchPlaces(trimmed, userCoords, potholes);
       setResults(hits);
+      setSearchedQuery(trimmed);
       setOpen(true);
     } finally {
       setLoading(false);
@@ -82,11 +87,11 @@ export default function PlaceSearchBox({
         />
         <input
           type="search"
-          aria-label="Search destination or place"
+          aria-label={ariaLabel}
           value={query}
           onChange={(e) => handleInputChange(e.target.value)}
           onFocus={() => {
-            if (results.length > 0) setOpen(true);
+            if (results.length > 0 || onChooseOnMap) setOpen(true);
           }}
           placeholder={placeholder}
           className={`w-full rounded-full border border-border-default bg-bg-surface/96 pr-20 pl-10 text-text-primary shadow-lg backdrop-blur-md focus:border-accent-solid focus:outline-none ${
@@ -101,6 +106,7 @@ export default function PlaceSearchBox({
               onClick={() => {
                 setQuery('');
                 setResults([]);
+                setSearchedQuery('');
                 setOpen(false);
                 onClear?.();
               }}
@@ -121,42 +127,69 @@ export default function PlaceSearchBox({
       </form>
 
       {open && (
-        <ul
-          role="listbox"
-          aria-label="Place search suggestions"
-          className="absolute right-0 left-0 z-50 mt-1.5 max-h-60 overflow-y-auto rounded-2xl border border-border-default bg-bg-surface p-1.5 shadow-xl"
-        >
-          {results.length === 0 ? (
-            <li className="px-3 py-2.5 text-xs text-text-muted">
-              No places found for &quot;{query}&quot;. Try another road or landmark.
-            </li>
-          ) : (
-            results.map((place) => (
-              <li key={place.id}>
-                <button
-                  type="button"
-                  onClick={() => handleChoose(place)}
-                  className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-bg-sunken"
-                >
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-bold text-text-primary">
-                        {place.name}
-                      </span>
-                      {place.distanceM != null && (
-                        <span className="font-mono shrink-0 text-[10px] font-semibold text-accent-text">
-                          {formatDistance(place.distanceM)}
-                        </span>
-                      )}
-                    </div>
-                    <p className="truncate text-[11px] text-text-secondary">{place.displayName}</p>
-                  </div>
-                </button>
-              </li>
-            ))
+        <div className="absolute right-0 left-0 z-50 mt-1.5 overflow-hidden rounded-2xl border border-border-default bg-bg-surface shadow-xl">
+          {(results.length > 0 || (searchedQuery.length >= 2 && !loading)) && (
+            <ul
+              role="listbox"
+              aria-label="Place search suggestions"
+              className="max-h-56 overflow-y-auto p-1.5"
+            >
+              {results.length === 0 ? (
+                <li className="px-3 py-2.5 text-xs text-text-muted">
+                  No places found for &quot;{searchedQuery}&quot;. Try another road or landmark.
+                </li>
+              ) : (
+                results.map((place) => (
+                  <li key={place.id}>
+                    <button
+                      type="button"
+                      role="option"
+                      onClick={() => handleChoose(place)}
+                      className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-bg-sunken"
+                    >
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-bold text-text-primary">
+                            {place.name}
+                          </span>
+                          {place.distanceM != null && (
+                            <span className="font-mono shrink-0 text-[10px] font-semibold text-accent-text">
+                              {formatDistance(place.distanceM)}
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-[11px] text-text-secondary">{place.displayName}</p>
+                      </div>
+                    </button>
+                  </li>
+                ))
+              )}
+            </ul>
           )}
-        </ul>
+
+          {onChooseOnMap && (
+            <div
+              className={`p-1.5 ${
+                results.length > 0 || (searchedQuery.length >= 2 && !loading)
+                  ? 'border-t border-separator'
+                  : ''
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onChooseOnMap();
+                }}
+                className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-accent-text hover:bg-accent-subtle"
+              >
+                <Crosshair className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Choose on map</span>
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

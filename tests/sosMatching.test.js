@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildCrashAlertMessage,
+  buildTrackingUrl,
   findFamilySosAlertsForUser,
   normalizePhoneDigits,
   phonesMatch,
@@ -63,5 +65,19 @@ describe('sosMatching', () => {
     });
 
     expect(matched).toHaveLength(0);
+  });
+
+  it('builds shareable tracking URL and Ather-style crash alert SMS text', () => {
+    const url = buildTrackingUrl('acc-123/alpha', 'https://pothole-cyan.vercel.app');
+    expect(url).toBe('https://pothole-cyan.vercel.app/track/acc-123%2Falpha');
+
+    const message = buildCrashAlertMessage({
+      driverName: 'Atul',
+      incidentId: 'inc-99',
+      origin: 'https://pothole-cyan.vercel.app',
+    });
+    expect(message).toBe(
+      'Looks like Atul has probably been in a crash. You can track them here:\nhttps://pothole-cyan.vercel.app/track/inc-99'
+    );
   });
 });

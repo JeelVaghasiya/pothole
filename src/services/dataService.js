@@ -613,6 +613,23 @@ export async function fetchAccidents() {
   return readLocal(STORAGE_KEYS.accidents, []);
 }
 
+export async function fetchAccidentById(id) {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return null;
+
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('accident_events')
+      .select('*')
+      .eq('id', cleanId)
+      .maybeSingle();
+    if (!error && data) return data;
+  }
+
+  const local = readLocal(STORAGE_KEYS.accidents, []);
+  return local.find((ev) => String(ev.id) === cleanId) || null;
+}
+
 export async function reportAccident(payload) {
   const verificationCode = payload.verification_code || generateVerificationCode();
   const recordPayload = {
@@ -656,6 +673,9 @@ export async function reportAccident(payload) {
   }
 
   const webhookUrl = import.meta.env.VITE_SOS_WEBHOOK_URL?.trim();
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  const trackingUrl = origin ? `${origin}/track/${savedRecord.id}` : '';
   if (webhookUrl) {
     try {
       await fetch(webhookUrl, {
@@ -664,6 +684,8 @@ export async function reportAccident(payload) {
         body: JSON.stringify({
           event: 'ROADKAVACH_ACCIDENT_SOS',
           ...savedRecord,
+          tracking_url: trackingUrl,
+          alert_text: `Looks like ${savedRecord.driver_name || 'Driver'} has probably been in a crash. You can track them here: ${trackingUrl}`,
           google_maps_url: `https://maps.google.com/?q=${savedRecord.latitude},${savedRecord.longitude}`,
         }),
       });

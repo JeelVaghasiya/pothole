@@ -21,14 +21,14 @@ function createPotholeDivIcon(pothole, isPrimaryTarget = false, isSelected = fal
   const isResolved = pothole.status === 'resolved';
   const meta = SEVERITY_META[pothole.severity] || SEVERITY_META.moderate;
   const color = isResolved ? '#00763a' : meta.badgeHex;
-  const size = isPrimaryTarget || isSelected ? 38 : 30;
+  const size = isPrimaryTarget || isSelected ? 40 : 34;
   const ring = isPrimaryTarget
     ? `<span style="position:absolute;inset:-8px;border-radius:9999px;border:2px solid ${color};opacity:0.75;" class="gps-pulse-ring"></span>`
     : '';
 
   const iconSvg = isResolved
-    ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`
-    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>`;
+    ? `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`
+    : `<svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff" stroke="#182334" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13" stroke="#182334" stroke-width="2.2"></line><circle cx="12" cy="16.5" r="0.9" fill="#182334" stroke="none"></circle></svg>`;
 
   return L.divIcon({
     className: 'roadpulse-marker',
@@ -43,11 +43,11 @@ function createPotholeDivIcon(pothole, isPrimaryTarget = false, isSelected = fal
           border-radius:9999px;
           background:${color};
           border:2.5px solid #ffffff;
-          box-shadow:0 6px 16px rgba(15,23,42,0.35);
+          box-shadow:0 6px 16px rgba(15,23,42,0.38);
           display:flex;
           align-items:center;
           justify-content:center;
-          transform:${isSelected ? 'scale(1.12)' : 'scale(1)'};
+          transform:${isSelected ? 'scale(1.14)' : 'scale(1)'};
           transition:transform 160ms ease;
         ">
           ${iconSvg}
@@ -126,8 +126,11 @@ export default function LeafletMap({
   draftPin = null,
   onMapClick = null,
   onDraftDragEnd = null,
+  onUserDragStart = null,
+  originMarker = null,
   destination = null,
   routeCoords = null,
+  routeTravelMode = 'car',
   fitRouteKey = null,
   show100mRing = false,
   flyToTarget = null,
@@ -149,11 +152,13 @@ export default function LeafletMap({
   const interactiveModeRef = useRef(interactiveAddMode);
   const onSelectPotholeRef = useRef(onSelectPothole);
   const onDraftDragEndRef = useRef(onDraftDragEnd);
+  const onUserDragStartRef = useRef(onUserDragStart);
 
   interactiveClickRef.current = onMapClick;
   interactiveModeRef.current = interactiveAddMode;
   onSelectPotholeRef.current = onSelectPothole;
   onDraftDragEndRef.current = onDraftDragEnd;
+  onUserDragStartRef.current = onUserDragStart;
 
   // Initialize Leaflet map instance once
   useEffect(() => {
@@ -185,6 +190,10 @@ export default function LeafletMap({
           Number(e.latlng.lng.toFixed(6))
         );
       }
+    });
+
+    map.on('dragstart', () => {
+      onUserDragStartRef.current?.();
     });
 
     mapRef.current = map;
@@ -263,6 +272,7 @@ export default function LeafletMap({
 
       const marker = L.marker([pothole.latitude, pothole.longitude], {
         icon: createPotholeDivIcon(pothole, isPrimary, isSelected),
+        zIndexOffset: isPrimary ? 520 : 450,
       });
 
       const distanceSnippet =
@@ -407,6 +417,15 @@ export default function LeafletMap({
 
     if (!destination || destination.lat == null || destination.lng == null) return;
 
+    if (originMarker && originMarker.lat != null && originMarker.lng != null) {
+      L.marker([originMarker.lat, originMarker.lng], {
+        icon: createDraftDivIcon(),
+        zIndexOffset: 610,
+      })
+        .bindTooltip(originMarker.label || 'Starting Point', { direction: 'top', offset: [0, -28] })
+        .addTo(layer);
+    }
+
     L.marker([destination.lat, destination.lng], {
       icon: createDestinationDivIcon(),
       zIndexOffset: 620,
@@ -414,34 +433,39 @@ export default function LeafletMap({
       .bindTooltip(destination.label || 'Selected Destination', { direction: 'top', offset: [0, -32] })
       .addTo(layer);
 
+    const routeStart = originMarker && originMarker.lat != null ? originMarker : userLocation;
     const pathPts =
       Array.isArray(routeCoords) && routeCoords.length >= 2
         ? routeCoords
-        : userLocation && userLocation.lat != null && userLocation.lng != null
+        : routeStart && routeStart.lat != null && routeStart.lng != null
         ? [
-            [userLocation.lat, userLocation.lng],
+            [routeStart.lat, routeStart.lng],
             [destination.lat, destination.lng],
           ]
         : null;
 
     if (pathPts) {
-      navLineOuterRef.current = L.polyline(pathPts, {
-        color: '#0b3c5d',
-        weight: 8,
-        opacity: 0.78,
-        lineJoin: 'round',
-        lineCap: 'round',
-      }).addTo(map);
+      const isWalk = routeTravelMode === 'walk';
+      if (!isWalk) {
+        navLineOuterRef.current = L.polyline(pathPts, {
+          color: '#0b3c5d',
+          weight: 8,
+          opacity: 0.78,
+          lineJoin: 'round',
+          lineCap: 'round',
+        }).addTo(map);
+      }
 
       navLineRef.current = L.polyline(pathPts, {
-        color: '#328cc1',
-        weight: 5,
-        opacity: 0.95,
+        color: isWalk ? '#1b6ca1' : '#328cc1',
+        weight: isWalk ? 5 : 5,
+        dashArray: isWalk ? '2 10' : undefined,
+        opacity: 0.96,
         lineJoin: 'round',
         lineCap: 'round',
       }).addTo(map);
     }
-  }, [destination, routeCoords, userLocation]);
+  }, [destination, originMarker, routeCoords, routeTravelMode, userLocation]);
 
   // Fit bounds smoothly when a new route is loaded
   useEffect(() => {

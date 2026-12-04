@@ -68,10 +68,23 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
       (pos) => {
         const { latitude, longitude, speed, heading, accuracy } = pos.coords;
         const now = pos.timestamp || Date.now();
+        const curAccuracy = Math.round(accuracy || 30);
+        const prev = prevSampleRef.current;
+
+        // Ignore coarse network/cell-tower jumps (>150m accuracy) if a tight GPS lock already exists
+        if (
+          prev &&
+          prev.source === 'gps' &&
+          prev.accuracy <= 65 &&
+          curAccuracy > 150 &&
+          curAccuracy > prev.accuracy * 2.5
+        ) {
+          return;
+        }
+
         let computedSpeedKmh = speed != null && speed >= 0 ? speed * 3.6 : null;
         let computedHeading = heading != null && !Number.isNaN(heading) ? heading : null;
 
-        const prev = prevSampleRef.current;
         if (prev && prev.source === 'gps') {
           const dtSec = (now - prev.timestamp) / 1000;
           const distM = haversineDistanceMeters(prev.lat, prev.lng, latitude, longitude);
@@ -96,7 +109,7 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
           lng: longitude,
           speedKmh: Math.max(0, Math.round((computedSpeedKmh || 0) * 10) / 10),
           heading: computedHeading ?? prev?.heading ?? 0,
-          accuracy: accuracy || 25,
+          accuracy: curAccuracy,
           source: 'gps',
           timestamp: now,
         };
@@ -112,8 +125,8 @@ export function useDriverTelemetry({ impactThresholdG = 3.2, onAccidentDetected 
       },
       {
         enableHighAccuracy: true,
-        maximumAge: 1500,
-        timeout: 12000,
+        maximumAge: 0,
+        timeout: 15000,
       }
     );
 

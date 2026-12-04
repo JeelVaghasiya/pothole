@@ -12,6 +12,7 @@ export default function AccidentSosDialog({
   open,
   accidentContext,
   contact,
+  driverName = 'Driver',
   onCancelFalseAlarm,
   onDispatchSos,
   onCloseAfterDispatch,
@@ -89,6 +90,10 @@ export default function AccidentSosDialog({
 
   const lat = accidentContext?.lat?.toFixed(6) ?? '0.000000';
   const lng = accidentContext?.lng?.toFixed(6) ?? '0.000000';
+  const displayDriver = driverName || contact?.driver_name || 'Driver';
+  const baseOrigin =
+    typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  const previewLink = `${baseOrigin}/track/live`;
   const alertReason =
     accidentContext?.detectionSource === 'shake_sos'
       ? 'Phone Shake'
@@ -132,6 +137,23 @@ export default function AccidentSosDialog({
                 {accidentContext?.speedBeforeKmh ?? 0} <span className="text-xs">km/h</span>
               </p>
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-border-subtle bg-bg-surface p-4 text-text-primary shadow-sm">
+            <div className="rounded-2xl bg-accent-solid px-4 py-3 text-xs leading-relaxed text-text-on-accent">
+              Looks like <strong>{displayDriver}</strong> has probably been in a crash. You can track
+              them here:
+              <span className="mt-1 block break-all font-mono text-[11px] underline opacity-95">
+                {previewLink}
+              </span>
+            </div>
+            <p className="mt-3 text-sm font-bold text-text-primary">
+              RoadKavach notifies your emergency contacts
+            </p>
+            <p className="mt-0.5 text-xs text-text-secondary">
+              After {secondsLeft}s, a notification with a live location tracking link is sent to{' '}
+              <strong>{contact?.primary_name?.trim() || 'your emergency contacts'}</strong>.
+            </p>
           </div>
 
           <div className="rounded-2xl border border-border-dark-subtle bg-bg-dark p-4">

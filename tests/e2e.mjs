@@ -127,16 +127,34 @@ async function runE2E() {
       0,
       'Map version switcher buttons should be removed'
     );
+    assert.equal(
+      await page.locator('button[aria-label="Tap map to select destination"]').count(),
+      0,
+      'Floating crosshair button should be removed from bottom-right controls'
+    );
 
-    // Test Place Search Bar (searches places/pothole roads & navigates like Google Maps)
+    // Test Place Search Bar (searches places, shows Choose on map inside dropdown, Car/Bike/Walk modes, Start/Exit nav)
     await page.fill('input[aria-label="Search destination or place"]', 'Ashram Road');
     await page.locator('form button[aria-label="Go to place"]').click();
-    const firstSuggestion = page.locator('ul[aria-label="Place search suggestions"] button').first();
+    const suggestionsList = page.locator('ul[aria-label="Place search suggestions"]');
+    const firstSuggestion = suggestionsList.locator('button[role="option"]').first();
     await firstSuggestion.waitFor({ timeout: 10000 });
+    assert(
+      (await page.getByRole('button', { name: /Choose on map/i }).count()) > 0,
+      'Choose on map should appear inside place search dropdown'
+    );
     await firstSuggestion.click();
-    await page.waitForSelector('button:has-text("Steps")', { timeout: 10000 });
+    await page.waitForSelector('div[role="tablist"][aria-label="Travel mode"]', { timeout: 10000 });
+    await page.getByRole('tab', { name: /Walk/i }).click();
+    await page.getByRole('button', { name: /^Start$/i }).click();
+    await page.waitForSelector('button[aria-label="Exit navigation"]', { timeout: 8000 });
+    await page.waitForSelector('button:has-text("Steps")', { timeout: 8000 });
     await page.getByRole('button', { name: /Steps/i }).click();
-    await page.getByRole('button', { name: /Clear selected destination/i }).click();
+    await page.getByRole('button', { name: /Exit navigation/i }).click();
+    const clearDestBtn = page.getByRole('button', { name: /Clear selected destination/i });
+    if (await clearDestBtn.isVisible().catch(() => false)) {
+      await clearDestBtn.click();
+    }
 
     // Verify mobile portrait (375x667) Driver Radar spacious open map area & zero overflow
     await page.setViewportSize({ width: 375, height: 667 });
@@ -174,6 +192,10 @@ async function runE2E() {
     const sosDialogText = await page.locator('dialog').textContent();
     assert(sosDialogText.includes('Meera Solanki'), 'SOS dialog did not display user real SOS contact name');
     assert(sosDialogText.includes('+91 9825099887'), 'SOS dialog did not display user real SOS contact number');
+    assert(
+      sosDialogText.includes('has probably been in a crash. You can track them here:'),
+      'SOS dialog missing Ather-style crash tracking link message'
+    );
     assert(!sosDialogText.includes('Impact Force'), 'SOS dialog should not display technical G-force label');
     assert(!sosDialogText.includes('Priya Patel'), 'SOS dialog leaked hardcoded test contact');
     await page.getByRole('button', { name: /Send Emergency Alert Now/i }).click();
@@ -252,16 +274,37 @@ async function runE2E() {
     await page.waitForSelector('#family-sos-title', { timeout: 10000 });
     const famDialogText = await page.locator('dialog[open]').textContent();
     assert(famDialogText.includes('Karan Solanki triggered SOS'), 'Family popup missing injured driver name');
+    assert(
+      famDialogText.includes('has probably been in a crash. You can track them here:'),
+      'Family popup missing crash alert message preview'
+    );
     assert(famDialogText.includes('Emergency Services Auto-Notified'), 'Family popup missing ESV status');
+    const trackHref = await page.locator('dialog[open] a[href*="/track/"]').first().getAttribute('href');
+    assert(trackHref && trackHref.includes('/track/'), `Expected /track/<id> link inside Family SOS dialog, got ${trackHref}`);
     await page.getByRole('button', { name: /Track & Navigate to Location/i }).click();
-    await page.waitForSelector('button:has-text("Steps")', { timeout: 10000 });
+    await page.waitForSelector('div[role="tablist"][aria-label="Travel mode"]', { timeout: 10000 });
     await page.getByRole('button', { name: /Clear selected destination/i }).click();
-    console.log('   ✓ Family contact received automatic live accident popup & navigated straight to site');
+    console.log('   ✓ Family contact received automatic live accident popup, tracking link & route preview');
 
-    // Sign out from Family account
+    // Sign out from Family account & verify public /track/:incidentId SMS link page without login
     await page.getByRole('button', { name: /Open navigation menu/i }).click();
     await page.waitForSelector('aside[aria-label="Hamburger menu"]', { timeout: 5000 });
     await page.locator('aside').getByRole('button', { name: /Sign Out/i }).click();
+    await page.waitForSelector('#auth-email', { timeout: 5000 });
+
+    const trackUrl = trackHref.startsWith('http') ? trackHref : `${BASE_URL}${trackHref}`;
+    await page.goto(trackUrl, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.leaflet-container', { timeout: 10000 });
+    await page.waitForSelector('div[role="tablist"][aria-label="Travel mode"]', { timeout: 10000 });
+    const trackBody = await page.locator('body').innerText();
+    assert(trackBody.includes('Karan Solanki'), 'Public /track page missing injured driver name');
+    assert(
+      trackBody.includes('has probably been in a crash'),
+      'Public /track page missing crash alert banner'
+    );
+    console.log('   ✓ Public /track/:incidentId live SMS tracking page verified without login');
+
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#auth-email', { timeout: 5000 });
 
     console.log('3. Testing Single Admin Login & Role Conversion...');

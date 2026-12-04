@@ -74,3 +74,21 @@ export function getStatusLabelForFamily(status) {
       return 'Emergency Alert Active';
   }
 }
+
+export function buildTrackingUrl(incidentId, origin = null) {
+  const base =
+    origin ||
+    (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
+  const cleanId = String(incidentId || '').trim();
+  return cleanId ? `${base}/track/${encodeURIComponent(cleanId)}` : base;
+}
+
+export function buildCrashAlertMessage({
+  driverName = 'RoadKavach Driver',
+  incidentId = '',
+  origin = null,
+}) {
+  const cleanName = String(driverName || 'Driver').trim() || 'Driver';
+  const url = incidentId ? buildTrackingUrl(incidentId, origin) : `${origin || ''}/track/live`;
+  return `Looks like ${cleanName} has probably been in a crash. You can track them here:\n${url}`;
+}

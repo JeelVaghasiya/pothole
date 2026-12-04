@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import HomePage from './pages/HomePage';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
+const TrackIncidentPage = lazy(() => import('./pages/TrackIncidentPage'));
 
 export default function App() {
   return (
@@ -16,6 +17,7 @@ export default function App() {
       >
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/track/:incidentId" element={<TrackIncidentPage />} />
           {/* Direct Admin link remains supported */}
           <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
